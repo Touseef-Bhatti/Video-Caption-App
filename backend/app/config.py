@@ -58,8 +58,10 @@ class Settings(BaseSettings):
     h264_maxrate: str = "2500k"
     h264_bufsize: str = "5000k"
     h264_min_maxrate: str = "1200k"
-    nvenc_maxrate_cap: str = "2500k"
-    nvenc_cq: int = Field(default=28, ge=0, le=51)
+    # Preserve detail when re-encoding phone footage; 2.5 Mbps was too low
+    # for even 720p portrait sources and CQ 28 visibly over-compressed them.
+    nvenc_maxrate_cap: str = "12000k"
+    nvenc_cq: int = Field(default=20, ge=0, le=51)
     caption_render_strategy: Literal["legacy", "adaptive"] = "legacy"
 
     @model_validator(mode="after")

@@ -58,20 +58,20 @@ def test_nvenc_command_uses_nvenc_controls_not_libx264_settings(monkeypatch):
     assert value(args, "-c:v") == "h264_nvenc"
     for flag in ("-crf", "-threads", "-filter_complex_threads"):
         assert flag not in args
-    assert value(args, "-cq") == "28"
+    assert value(args, "-cq") == "20"
     assert value(args, "-maxrate") == "2000k"
     assert value(args, "-bufsize") == "4000k"
     assert value(args, "-rc") == "vbr"
-    assert effective["effective_cq"] == "28"
+    assert effective["effective_cq"] == "20"
     assert effective["effective_maxrate"] == "2000k"
     assert effective["effective_bufsize"] == "4000k"
     assert effective["encoder_threads"] is None
 
 
 @pytest.mark.parametrize("width,height,expected", [
-    (1280, 720, "2500k"),
-    (1920, 1080, "5625k"),
-    (3840, 2160, "22500k"),
+    (1280, 720, "12000k"),
+    (1920, 1080, "27000k"),
+    (3840, 2160, "108000k"),
 ])
 def test_nvenc_unknown_source_uses_resolution_scaled_cap(monkeypatch, width, height, expected):
     monkeypatch.setenv("CAPTION_VIDEO_ENCODER", "h264_nvenc")

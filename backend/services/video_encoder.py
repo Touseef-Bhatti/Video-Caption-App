@@ -18,7 +18,7 @@ def _format_bitrate(bps: float) -> str:
 
 
 def nvenc_rate_control(source_video_bitrate_bps: int | None, output_pixels: int,
-                       min_maxrate: str = "1200k", maxrate_cap: str = "2500k",
+                       min_maxrate: str = "1200k", maxrate_cap: str = "12000k",
                        maxrate_override: str | None = None,
                        bufsize_override: str | None = None) -> tuple[str, str]:
     """Return NVENC VBR limits derived from source bitrate and output size."""
@@ -55,7 +55,7 @@ def nvenc_available() -> bool:
 def encoder_options(quality: str, preset: str, crf: str, nvenc_cq: int | str | None = None,
                     source_video_bitrate_bps: int | None = None,
                     output_pixels: int = 921_600,
-                    min_maxrate: str = "1200k", maxrate_cap: str = "2500k",
+                    min_maxrate: str = "1200k", maxrate_cap: str = "12000k",
                     nvenc_preset: str | None = None,
                     maxrate_override: str | None = None,
                     bufsize_override: str | None = None) -> tuple[str, list[str]]:
@@ -64,7 +64,7 @@ def encoder_options(quality: str, preset: str, crf: str, nvenc_cq: int | str | N
         raise ValueError("CAPTION_VIDEO_ENCODER must be auto, libx264, or h264_nvenc.")
     if requested in {"auto", "h264_nvenc"}:
         if nvenc_available():
-            cq = nvenc_cq if nvenc_cq is not None else (16 if quality == "high" else 28)
+            cq = nvenc_cq if nvenc_cq is not None else (16 if quality == "high" else 20)
             maxrate, bufsize = nvenc_rate_control(
                 source_video_bitrate_bps, output_pixels, min_maxrate, maxrate_cap,
                 maxrate_override, bufsize_override)

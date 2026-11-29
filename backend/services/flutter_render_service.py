@@ -451,12 +451,12 @@ def _composite_command(video_path: Path, overlay_path: Path, out_path: Path,
            settings.h264_crf if "h264_crf" in settings.model_fields_set else
            q["crf"] if quality == "high" else settings.h264_crf)
     effective_nvenc_cq = (nvenc_cq if nvenc_cq is not None else
-                          16 if quality == "high" else getattr(settings, "nvenc_cq", 28))
+                          16 if quality == "high" else getattr(settings, "nvenc_cq", 20))
     video_codec, video_encoder_args = encoder_options(
         quality, preset, str(crf), effective_nvenc_cq,
         source_video_bitrate_bps, width * height,
         getattr(settings, "h264_min_maxrate", "1200k"),
-        getattr(settings, "nvenc_maxrate_cap", "2500k"),
+        getattr(settings, "nvenc_maxrate_cap", "12000k"),
         nvenc_preset, encoder_maxrate, encoder_bufsize,
     )
     encoder_threads = settings.ffmpeg_threads if video_codec == "libx264" else None
