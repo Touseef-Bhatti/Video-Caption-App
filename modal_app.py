@@ -13,8 +13,11 @@ ROOT = Path(__file__).resolve().parent
 APP_NAME = os.environ.get("MODAL_APP_NAME", "video-caption-app")
 SECRET_NAME = os.environ.get("MODAL_CONFIG_SECRET", "caption-app-config")
 RENDER_GPU = os.environ.get("MODAL_RENDER_GPU", "auto")
-MODAL_REGION = "us-east"
-FUNCTION_SUFFIX = ""
+MODAL_REGION = "ap-south"
+MODAL_ROUTING_REGION = "ap-south"
+# Modal does not permit changing a function's routing region after its first
+# deployment. Deploy Mumbai functions alongside the existing US functions.
+FUNCTION_SUFFIX = "-ap-south"
 STORAGE_PATH = "/mnt/modal-storage"
 STORAGE_VOLUME_NAME = os.environ.get("MODAL_STORAGE_VOLUME", "caption-app-media")
 GPU_REQUEST = (["T4", "L4", "A10"] if RENDER_GPU.lower() == "auto"
@@ -53,7 +56,7 @@ image = (
 @app.function(image=image, secrets=[secret], cpu=1, memory=2048,
               timeout=600, max_containers=2, min_containers=0,
               volumes={STORAGE_PATH: media_volume}, region=MODAL_REGION,
-              routing_region=MODAL_REGION, name="web" + FUNCTION_SUFFIX)
+              routing_region=MODAL_ROUTING_REGION, name="web" + FUNCTION_SUFFIX)
 @modal.concurrent(max_inputs=16)
 @modal.asgi_app()
 def web():
@@ -81,7 +84,7 @@ def web():
 @app.function(image=image, secrets=[secret], cpu=1, memory=2048,
               timeout=7200, max_containers=4, retries=0,
               volumes={STORAGE_PATH: media_volume}, region=MODAL_REGION,
-              routing_region=MODAL_REGION, name="process_video_job" + FUNCTION_SUFFIX)
+              routing_region=MODAL_ROUTING_REGION, name="process_video_job" + FUNCTION_SUFFIX)
 def process_video_job(job_id: str):
     os.environ.update(RUNTIME_ENV)
     from workers.tasks import process_video_job as process
@@ -93,7 +96,7 @@ def process_video_job(job_id: str):
               gpu=GPU_REQUEST,
               timeout=1800, max_containers=1, retries=0,
               volumes={STORAGE_PATH: media_volume}, region=MODAL_REGION,
-              routing_region=MODAL_REGION, name="rerender_project_job" + FUNCTION_SUFFIX)
+              routing_region=MODAL_ROUTING_REGION, name="rerender_project_job" + FUNCTION_SUFFIX)
 def rerender_project_job(
     job_id: str,
     quality: str = "standard",
@@ -109,9 +112,10 @@ def rerender_project_job(
 
 @app.function(image=image, secrets=[secret], cpu=0.25, memory=512,
               schedule=modal.Period(minutes=15), timeout=600, max_containers=1,
-              # Scheduled functions use Modal's default us-east input plane.
+              # Modal schedules currently require the us-east input plane.
+              # Keep this lightweight recovery task on the existing function.
               volumes={STORAGE_PATH: media_volume},
-              name="cleanup_expired_files" + FUNCTION_SUFFIX)
+              name="cleanup_expired_files")
 def cleanup_expired_files():
     os.environ.update(RUNTIME_ENV)
     from workers.tasks import cleanup_expired_files as cleanup
@@ -124,7 +128,8 @@ def cleanup_expired_files():
 @app.function(image=image, secrets=[secret], cpu=2, memory=4096,
               timeout=86400, max_containers=1,
               volumes={STORAGE_PATH: media_volume}, region=MODAL_REGION,
-              routing_region=MODAL_REGION)
+              routing_region=MODAL_ROUTING_REGION,
+              name="migrate_legacy_storage" + FUNCTION_SUFFIX)
 def migrate_legacy_storage():
     """Copy all existing S3/R2 objects to the Modal Volume before cutover."""
     import boto3
@@ -192,13 +197,37 @@ def migrate():
 
 
 @app.function(image=image, secrets=[secret], cpu=2, memory=2048,
-              gpu=GPU_REQUEST, timeout=120)
+              gpu=GPU_REQUEST, timeout=120, region=MODAL_REGION,
+              routing_region=MODAL_ROUTING_REGION,
+              name="check_render_hardware" + FUNCTION_SUFFIX)
 def check_render_hardware():
     """Explicit smoke check; allocates the selected GPU while it runs."""
     import subprocess
+    from pathlib import Path
+    from app.config import get_settings
+    from services.flutter_render_service import _composite_command
     from services.video_encoder import nvenc_available
 
     result = {"gpu_request": GPU_REQUEST, "nvenc_available": nvenc_available()}
+    settings = get_settings()
+    command, profile = _composite_command(
+        Path("source.mp4"), Path("overlay.mkv"), Path("output.mp4"),
+        "[0:v][1:v]overlay[out]", 21.1, 720, 1280, 30,
+        quality="standard", source_video_bitrate_bps=12_370_458,
+    )
+    result["standard_export_profile"] = {
+        **profile,
+        "quality": "standard",
+        "nvenc_cq_setting": settings.nvenc_cq,
+        "nvenc_maxrate_cap_setting": settings.nvenc_maxrate_cap,
+        "nvenc_cq_environment_override": "NVENC_CQ" in os.environ,
+        "nvenc_maxrate_cap_environment_override": "NVENC_MAXRATE_CAP" in os.environ,
+        "ffmpeg_flags": {
+            flag: command[command.index(flag) + 1]
+            for flag in ("-c:v", "-cq", "-maxrate", "-bufsize")
+            if flag in command
+        },
+    }
     if GPU_REQUEST is not None:
         gpu = subprocess.run(["nvidia-smi", "--query-gpu=name,driver_version",
                               "--format=csv,noheader"], capture_output=True, text=True, timeout=20)

@@ -7,9 +7,9 @@ FastAPI, Celery workers, Redis, and Celery Beat together for a repeatable local
 baseline.
 
 Frontend: [video-caption-app.pages.dev](https://video-caption-app.pages.dev/).
-Backend API: `https://touseef12345bhatti--video-caption-app-web.us-east.modal.run`.
+Backend API: `https://touseef12345bhatti--video-caption-app-web-ap-south.ap-south.modal.run`.
 Manage it in the [Modal deployment dashboard](https://modal.com/apps/touseef12345bhatti/main/deployed/video-caption-app).
-The backend health endpoint is `https://touseef12345bhatti--video-caption-app-web.us-east.modal.run/api/health`.
+The backend health endpoint is `https://touseef12345bhatti--video-caption-app-web-ap-south.ap-south.modal.run/api/health`.
 
 ## Configure Cloudflare Pages
 
@@ -19,7 +19,7 @@ Set the Pages project root to `/` and use these build settings:
 |---|---|
 | Build command | `bash scripts/build_cloudflare_pages.sh` |
 | Build output directory | `frontend/build/web` |
-| Environment variable | `API_BASE_URL=https://touseef12345bhatti--video-caption-app-web.us-east.modal.run` |
+| Environment variable | `API_BASE_URL=https://touseef12345bhatti--video-caption-app-web-ap-south.ap-south.modal.run` |
 
 The build script installs Flutter in the Pages build environment, then builds
 the web app with `API_BASE_URL` compiled in. After changing the Pages variable,
@@ -135,14 +135,17 @@ upload sessions expire after the configured retention.
 
 ## Region and storage location
 
-The web endpoint and background functions currently run and route through
-`us-east`. This keeps the existing Modal app URL while we defer the Mumbai
-deployment.
+The web endpoint and processing/render workers run and route through Modal's
+`ap-south` region (Mumbai). Since Modal does not allow changing the routing
+region of an existing function, the Mumbai functions use the `-ap-south` suffix;
+the previous `us-east` functions remain deployed during cutover. Update the
+Cloudflare Pages `API_BASE_URL` above and rebuild/redeploy Pages so the website
+and mobile browsers use the Mumbai API.
 
 Modal currently stores durable Volume data in US object storage, even when the
-app runs in US East. Modal also routes Function payloads larger than 2 MiB
-through US object storage. This moves file storage from Cloudflare R2 to Modal
-without moving existing R2 objects. See [region selection](https://modal.com/docs/guide/region-selection)
+app runs in Mumbai. Function payloads larger than 2 MiB also route through US
+object storage. This moves compute and API routing nearer to the Mumbai
+database; it does not relocate the Modal Volume. See [region selection](https://modal.com/docs/guide/region-selection)
 and [data residency](https://modal.com/docs/guide/data-residency).
 
 ## GPU validation and CPU alternative
