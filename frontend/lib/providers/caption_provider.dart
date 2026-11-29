@@ -151,8 +151,12 @@ class CaptionEditorNotifier extends StateNotifier<CaptionEditorState> {
     );
   }
 
-  Future<void> load() async {
-    state = state.copyWith(isLoading: true, clearError: true);
+  bool _loadInProgress = false;
+
+  Future<void> load({bool silent = false}) async {
+    if (_loadInProgress) return;
+    _loadInProgress = true;
+    if (!silent) state = state.copyWith(isLoading: true, clearError: true);
     try {
       final json = await _ref
           .read(apiClientProvider)
@@ -167,9 +171,12 @@ class CaptionEditorNotifier extends StateNotifier<CaptionEditorState> {
         videoFormat: json['aspect_ratio'] as String? ?? 'original',
         hasUnrenderedChanges: json['matching_export_id'] == null,
         isLoading: false,
+        clearError: true,
       );
     } on ApiException catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.message);
+    } finally {
+      _loadInProgress = false;
     }
   }
 
@@ -852,8 +859,7 @@ class CaptionEditorNotifier extends StateNotifier<CaptionEditorState> {
     _activeRenderFps = null;
     state = state.copyWith(
       isRendering: false,
-      hasUnrenderedChanges:
-          !completed || _renderRevision != _editRevision,
+      hasUnrenderedChanges: !completed || _renderRevision != _editRevision,
     );
   }
 

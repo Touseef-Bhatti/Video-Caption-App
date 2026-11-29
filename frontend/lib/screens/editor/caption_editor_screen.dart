@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import '../../widgets/caption_scene.dart';
@@ -32,9 +33,10 @@ const _editorBorder = Color(0xFFE3E4ED);
 const _editorMuted = Color(0xFF73758B);
 
 class CaptionEditorScreen extends ConsumerStatefulWidget {
-  const CaptionEditorScreen({super.key, required this.projectId});
+  const CaptionEditorScreen({super.key, required this.projectId, this.jobId});
 
   final String projectId;
+  final String? jobId;
 
   @override
   ConsumerState<CaptionEditorScreen> createState() =>
@@ -43,14 +45,52 @@ class CaptionEditorScreen extends ConsumerStatefulWidget {
 
 class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
   VideoPlayerController? _video;
+  final GlobalKey _videoWidgetKey = GlobalKey();
   double _positionSeconds = 0;
   int? _selectedSegmentIndex;
   final Map<int, (double, double)> _timelineTrimPreviews = {};
   bool _isDownloading = false;
   bool _isSaveRenderBusy = false;
+  Timer? _captionRetryTimer;
+  bool _captionLoadInProgress = false;
+  bool _renewingVideoUrl = false;
+  DateTime? _lastVideoUrlRenewalAt;
+
+  @override
+  void initState() {
+    super.initState();
+    // The upload is stored before the caption job starts. Keep trying the
+    // captions endpoint while showing the source video immediately.
+    _captionRetryTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _retryCaptionsWhenReady(),
+    );
+  }
+
+  Future<void> _retryCaptionsWhenReady() async {
+    if (!mounted || _captionLoadInProgress) return;
+    final editorState = ref.read(captionEditorProvider(widget.projectId));
+    if (editorState.transcript != null || editorState.isLoading) return;
+    if (widget.jobId != null) {
+      final job = ref.read(jobStatusStreamProvider(widget.jobId!)).valueOrNull;
+      if (job?.isFailed == true || job?.isCancelled == true) {
+        _captionRetryTimer?.cancel();
+        return;
+      }
+    }
+    _captionLoadInProgress = true;
+    try {
+      await ref
+          .read(captionEditorProvider(widget.projectId).notifier)
+          .load(silent: true);
+    } finally {
+      _captionLoadInProgress = false;
+    }
+  }
 
   @override
   void dispose() {
+    _captionRetryTimer?.cancel();
     _video?.removeListener(_onTick);
     _video?.dispose();
     super.dispose();
@@ -69,9 +109,46 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
   void _onTick() {
     final v = _video;
     if (v == null || !mounted) return;
+    final lastRenewal = _lastVideoUrlRenewalAt;
+    if (v.value.hasError &&
+        !_renewingVideoUrl &&
+        (lastRenewal == null ||
+            DateTime.now().difference(lastRenewal) >
+                const Duration(seconds: 30))) {
+      _renewVideoUrl();
+      return;
+    }
     final pos = v.value.position.inMilliseconds / 1000.0;
     if ((pos - _positionSeconds).abs() > 0.05 || !v.value.isPlaying) {
       setState(() => _positionSeconds = pos);
+    }
+  }
+
+  Future<void> _renewVideoUrl() async {
+    _renewingVideoUrl = true;
+    _lastVideoUrlRenewalAt = DateTime.now();
+    final previous = _video;
+    final position = previous?.value.position ?? Duration.zero;
+    final wasPlaying = previous?.value.isPlaying ?? false;
+    try {
+      ref.invalidate(videoPreviewUrlProvider(widget.projectId));
+      final url =
+          await ref.read(videoPreviewUrlProvider(widget.projectId).future);
+      if (!mounted) return;
+      previous?.removeListener(_onTick);
+      final renewed = VideoPlayerController.networkUrl(Uri.parse(url));
+      _video = renewed;
+      renewed.addListener(_onTick);
+      await renewed.initialize();
+      await renewed.seekTo(position);
+      if (wasPlaying) await renewed.play();
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Keep the existing player error visible; the user can retry by
+      // reopening the project, which requests a fresh signed URL.
+    } finally {
+      if (previous != null && previous != _video) await previous.dispose();
+      _renewingVideoUrl = false;
     }
   }
 
@@ -420,20 +497,15 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
 
     if (state.isLoading) {
       return _withWorkspaceHeader(
-        Scaffold(
-          appBar: AppBar(title: const Text('Edit captions')),
-          body: const Center(child: CircularProgressIndicator()),
-        ),
+        _videoFirstScreen('Loading captions while your video is ready…'),
         hasUnsavedChanges: state.hasUnsavedChanges,
       );
     }
     if (state.transcript == null) {
       return _withWorkspaceHeader(
-        Scaffold(
-          appBar: AppBar(title: const Text('Edit captions')),
-          body: ErrorMessage(
-              message: state.errorMessage ?? 'No captions found.',
-              onRetry: notifier.load),
+        _videoFirstScreen(
+          state.errorMessage ?? 'Waiting for captions to finish…',
+          onRetry: () => notifier.load(),
         ),
         hasUnsavedChanges: state.hasUnsavedChanges,
       );
@@ -455,6 +527,7 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
     _VideoPane videoPane(double availableHeight, {bool compact = false}) =>
         _VideoPane(
           controller: _video,
+          videoWidgetKey: _videoWidgetKey,
           transcript: state.transcript!,
           positionSeconds: _positionSeconds,
           presetId: state.stylePreset,
@@ -898,6 +971,65 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
       ),
     );
   }
+
+  Widget _videoFirstScreen(String message, {VoidCallback? onRetry}) {
+    final controller = _video;
+    final ready = controller?.value.isInitialized == true;
+    final ratio = ready && controller!.value.aspectRatio > 0
+        ? controller.value.aspectRatio
+        : 9 / 16;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Caption Studio')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 560),
+                  child: AspectRatio(
+                    aspectRatio: ratio,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          const ColoredBox(color: Colors.black),
+                          if (ready)
+                            VideoPlayer(controller!, key: _videoWidgetKey)
+                          else
+                            const Center(child: CircularProgressIndicator()),
+                          if (ready && !controller.value.isPlaying)
+                            Center(
+                              child: IconButton.filledTonal(
+                                iconSize: 40,
+                                onPressed: controller.play,
+                                icon: const Icon(Icons.play_arrow),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (ready)
+                  VideoProgressIndicator(controller!,
+                      allowScrubbing: true,
+                      padding: const EdgeInsets.symmetric(vertical: 12)),
+                const SizedBox(height: 12),
+                Text(message, textAlign: TextAlign.center),
+                if (onRetry != null)
+                  TextButton(onPressed: onRetry, child: const Text('Retry')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _EditorNavigation extends StatelessWidget {
@@ -1182,6 +1314,7 @@ class _InPlaceRenderDialog extends ConsumerWidget {
 class _VideoPane extends StatelessWidget {
   const _VideoPane({
     required this.controller,
+    required this.videoWidgetKey,
     required this.transcript,
     required this.positionSeconds,
     required this.presetId,
@@ -1194,6 +1327,7 @@ class _VideoPane extends StatelessWidget {
   });
 
   final VideoPlayerController? controller;
+  final GlobalKey videoWidgetKey;
   final CaptionTranscript transcript;
   final double positionSeconds;
   final String presetId;
@@ -1243,7 +1377,7 @@ class _VideoPane extends StatelessWidget {
                           child: SizedBox(
                             width: c.value.size.width,
                             height: c.value.size.height,
-                            child: VideoPlayer(c),
+                            child: VideoPlayer(c, key: videoWidgetKey),
                           ),
                         )
                       else

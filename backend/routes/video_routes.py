@@ -33,14 +33,18 @@ async def get_video_preview_url(project_id: str, user_id: str = Depends(get_curr
     burned in), used by the caption editor and preview screens to play the
     source video client-side with captions overlaid as text -- not the
     final rendered export. Never a public URL (section 19, 20)."""
-    project = await db.get(Project, project_id)
-    if not project or project.user_id != user_id:
-        raise HTTPException(status_code=404, detail="Project not found.")
-    video = await db.scalar(select(Video).where(Video.project_id == project_id))
+    # Resolve ownership and the source object in one database round trip. The
+    # frontend calls this as soon as the editor opens so source playback can
+    # proceed independently of caption generation.
+    video = await db.scalar(
+        select(Video)
+        .join(Project, Video.project_id == Project.id)
+        .where(Video.project_id == project_id, Project.user_id == user_id)
+    )
     if not video:
-        raise HTTPException(status_code=404, detail="No video uploaded for this project yet.")
-    url = storage_service.signed_download_url(video.storage_key, expires_seconds=1800)
-    return {"preview_url": url, "expires_in_seconds": 1800, "width": video.width, "height": video.height}
+        raise HTTPException(status_code=404, detail="Project or uploaded video not found.")
+    url = storage_service.signed_download_url(video.storage_key, expires_seconds=3600)
+    return {"preview_url": url, "expires_in_seconds": 3600, "width": video.width, "height": video.height}
 
 
 @router.post("/upload", response_model=VideoUploadResponse, status_code=201)

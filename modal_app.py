@@ -8,6 +8,7 @@ from pathlib import Path
 from pathlib import Path
 
 import modal
+from fastapi.middleware.cors import CORSMiddleware
 
 ROOT = Path(__file__).resolve().parent
 APP_NAME = os.environ.get("MODAL_APP_NAME", "video-caption-app")
@@ -78,7 +79,18 @@ def web():
     )
     from app.main import app as api
 
-    return api
+    # Keep CORS headers on unhandled 500 responses too. FastAPI's internal
+    # ServerErrorMiddleware sits outside app.add_middleware(CORSMiddleware),
+    # so an exception handled there otherwise reaches browsers without the
+    # headers and is misleadingly reported as a CORS/network failure.
+    return CORSMiddleware(
+        app=api,
+        allow_origins=[public_url, frontend_url],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["Server-Timing"],
+    )
 
 
 @app.function(image=image, secrets=[secret], cpu=1, memory=2048,

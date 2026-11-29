@@ -106,8 +106,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/editor/:projectId',
-        builder: (_, state) =>
-            CaptionEditorScreen(projectId: state.pathParameters['projectId']!),
+        builder: (_, state) => CaptionEditorScreen(
+          projectId: state.pathParameters['projectId']!,
+          jobId: state.uri.queryParameters['jobId'],
+        ),
       ),
       GoRoute(
         path: '/preview/:projectId',

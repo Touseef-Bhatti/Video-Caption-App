@@ -146,8 +146,9 @@ class _UploadScreenState extends ConsumerState<UploadScreen> {
     if (!mounted)
       return; // user left this tab; the uploader finished on its own
     if (result.status == ChunkedUploadStatus.completed &&
-        result.jobId != null) {
-      context.go('/processing/${result.jobId}');
+        result.jobId != null &&
+        result.projectId != null) {
+      context.go('/editor/${result.projectId}?jobId=${result.jobId}');
     }
   }
 
