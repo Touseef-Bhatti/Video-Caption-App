@@ -6,7 +6,8 @@ import shutil
 import tempfile
 import httpx
 import boto3
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from botocore.client import Config
@@ -14,14 +15,10 @@ from botocore.client import Config
 from app.config import get_settings
 from app.database import get_db
 from app.security import get_current_user_id
+from app.limiter import limiter
 from models.models import ProcessingJob, Project
 
 router = APIRouter(prefix="/api/diagnostics", tags=["diagnostics"])
-
-
-def _require_development() -> None:
-    if get_settings().environment != "development":
-        raise HTTPException(status_code=404, detail="Not found")
 
 
 def _check(name: str, status: str, detail: str) -> dict[str, str]:
@@ -151,9 +148,10 @@ async def get_system_diagnostics(
 
 
 @router.get("/gemini")
-async def test_gemini() -> dict:
+@limiter.limit("5/hour")
+async def test_gemini(request: Request) -> dict | JSONResponse:
+    """Run a small, rate-limited Gemini probe without returning its API key."""
     settings = get_settings()
-    _require_development()
 
     url = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -161,12 +159,41 @@ async def test_gemini() -> dict:
     )
     payload = {"contents": [{"parts": [{"text": "Reply with exactly OK"}]}]}
 
-    async with httpx.AsyncClient(timeout=30) as client:
-        response = await client.post(
-            url,
-            headers={"x-goog-api-key": settings.gemini_api_key},
-            json=payload,
-        )
+    started = asyncio.get_running_loop().time()
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=5)) as client:
+            response = await client.post(
+                url,
+                headers={"x-goog-api-key": settings.gemini_api_key},
+                json=payload,
+            )
+    except httpx.TimeoutException as exc:
+        return JSONResponse(status_code=504, content={
+            "ok": False,
+            "model": settings.gemini_model,
+            "api_key_configured": bool(settings.gemini_api_key),
+            "elapsed_ms": round((asyncio.get_running_loop().time() - started) * 1000),
+            "error": {
+                "stage": "backend_to_gemini",
+                "type": type(exc).__name__,
+                "message": "The backend timed out waiting for Google's Gemini API.",
+                "hint": "Check Gemini service availability and retry. The API key was not returned.",
+            },
+        })
+    except httpx.RequestError as exc:
+        return JSONResponse(status_code=502, content={
+            "ok": False,
+            "model": settings.gemini_model,
+            "api_key_configured": bool(settings.gemini_api_key),
+            "elapsed_ms": round((asyncio.get_running_loop().time() - started) * 1000),
+            "error": {
+                "stage": "backend_to_gemini",
+                "type": type(exc).__name__,
+                "message": "The backend could not connect to Google's Gemini API.",
+                "detail": str(exc)[:300],
+                "hint": "Check backend outbound internet access, DNS, TLS, and Gemini API availability.",
+            },
+        })
 
     try:
         body = response.json()
@@ -180,13 +207,35 @@ async def test_gemini() -> dict:
         if candidates:
             text = candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "")
 
+    error_message = error.get("message", "") if isinstance(error, dict) else ""
+    provider_body_excerpt = response.text[:1200]
+    if settings.gemini_api_key:
+        error_message = str(error_message).replace(settings.gemini_api_key, "[REDACTED]")
+        provider_body_excerpt = provider_body_excerpt.replace(settings.gemini_api_key, "[REDACTED]")
+    error_status = error.get("status") if isinstance(error, dict) else None
+    error_code = error.get("code") if isinstance(error, dict) else None
+    hint = "Gemini accepted the diagnostic request." if response.is_success else (
+        "Check the configured Gemini model and API access." if response.status_code in (400, 401, 403, 404)
+        else "Gemini is rate limiting this project; wait before retrying." if response.status_code == 429
+        else "Gemini is temporarily unavailable; retry after a short delay." if response.status_code >= 500
+        else "Review the provider status and error details below."
+    )
     return {
         "ok": response.is_success,
         "http_status": response.status_code,
+        "stage": "gemini_provider_response",
         "model": settings.gemini_model,
         "api_key_configured": bool(settings.gemini_api_key),
+        "elapsed_ms": round((asyncio.get_running_loop().time() - started) * 1000),
         "response_text": text,
-        "error": error.get("message", "") if isinstance(error, dict) else "",
+        "error": {
+            "message": error_message,
+            "provider_status": error_status,
+            "provider_code": error_code,
+            "provider_response_excerpt": provider_body_excerpt,
+            "request_id": response.headers.get("x-request-id") or response.headers.get("x-goog-request-id"),
+            "hint": hint,
+        } if not response.is_success else None,
     }
 
 

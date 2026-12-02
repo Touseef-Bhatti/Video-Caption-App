@@ -13,38 +13,72 @@
 </head>
 <body>
   <h1>Gemini connection test</h1>
-  <p>This development-only test uses the backend key. The key is never sent to or displayed in the browser.</p>
+  <p>This test checks whether the server can reach Gemini. The Gemini key stays on the backend and is never returned to this page.</p>
   <button id="run">Run test</button>
   <h2 id="status">Not tested</h2>
   <pre id="result">Click “Run test”.</pre>
   <script>
-    const api = 'http://localhost:9001/api/diagnostics/gemini';
+    const localHosts = new Set(['localhost', '127.0.0.1', '::1']);
+    const isLocal = localHosts.has(location.hostname);
+    const apiBase = isLocal
+      ? 'http://localhost:9001'
+      : 'https://touseef12345bhatti--video-caption-app-web-ap-south.ap-south.modal.run';
+    const api = `${apiBase}/api/diagnostics/gemini`;
     const run = document.getElementById('run');
     const status = document.getElementById('status');
     const result = document.getElementById('result');
-    const localHosts = new Set(['localhost', '127.0.0.1', '::1']);
-    const isLocal = localHosts.has(location.hostname);
-    if (!isLocal) {
-      run.disabled = true;
-      status.textContent = 'Local-only diagnostic';
-      status.className = '';
-      result.textContent = 'This page checks a development backend at localhost:9001. Open it from your local development server; production Gemini checks are disabled.';
-    }
     run.addEventListener('click', async () => {
-      if (!isLocal) return;
       run.disabled = true;
       status.textContent = 'Testing…';
       status.className = '';
+      result.textContent = `Checking ${api}\nThis checks backend-to-Gemini connectivity, not the browser's connection to Gemini.`;
       try {
-        const response = await fetch(api);
-        const data = await response.json();
+        const response = await fetch(api, { method: 'GET', cache: 'no-store' });
+        const contentType = response.headers.get('content-type') || '';
+        const rawBody = await response.text();
+        let data;
+        try {
+          data = contentType.includes('application/json') ? JSON.parse(rawBody) : null;
+        } catch (_) {
+          data = null;
+        }
+        if (!data) {
+          throw new Error([
+            `The server replied with HTTP ${response.status} ${response.statusText}.`,
+            `Content-Type: ${contentType || '(missing)'}`,
+            `Response body: ${rawBody.slice(0, 1200) || '(empty)'}`,
+          ].join('\n'));
+        }
         status.textContent = data.ok ? 'Gemini is working' : 'Gemini request failed';
         status.className = data.ok ? 'ok' : 'bad';
-        result.textContent = JSON.stringify(data, null, 2);
+        result.textContent = JSON.stringify({
+          diagnostic_endpoint: api,
+          page_origin: location.origin,
+          diagnostic_http_status: response.status,
+          ...data,
+        }, null, 2);
       } catch (error) {
         status.textContent = 'Diagnostic request failed';
         status.className = 'bad';
-        result.textContent = String(error);
+        const detail = error instanceof Error ? error.message : String(error);
+        const browserNetworkFailure = error instanceof TypeError;
+        result.textContent = JSON.stringify({
+          diagnostic_endpoint: api,
+          page_origin: location.origin,
+          failure_stage: 'browser_to_backend',
+          error_type: error?.name || 'UnknownError',
+          error: detail,
+          likely_causes: browserNetworkFailure ? [
+            'The deployed backend URL is unavailable or DNS/TLS connection failed.',
+            'The backend CORS allowlist does not include this page origin.',
+            'A proxy, firewall, or browser extension blocked the request.',
+          ] : [],
+          checks: [
+            `Open ${apiBase}/api/health in this browser to check backend reachability.`,
+            'If health works but this page fails, inspect the browser Network panel for the Gemini diagnostic request and its CORS response headers.',
+          ],
+          note: 'Browser fetch errors cannot reveal a response body when the browser blocks the response. This report shows the endpoint and separates browser-to-backend failures from backend-to-Gemini errors.',
+        }, null, 2);
       } finally {
         run.disabled = false;
       }
