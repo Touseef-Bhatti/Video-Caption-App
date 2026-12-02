@@ -49,6 +49,22 @@
             `Response body: ${rawBody.slice(0, 1200) || '(empty)'}`,
           ].join('\n'));
         }
+        if (typeof data.ok !== 'boolean') {
+          const detail = data.detail ?? data.error ?? data.message ?? rawBody;
+          data = {
+            ok: false,
+            http_status: response.status,
+            model: data.model ?? null,
+            api_key_configured: data.api_key_configured ?? null,
+            response_text: '',
+            error: typeof detail === 'string' ? detail : JSON.stringify(detail),
+            diagnostics: {
+              stage: 'backend_response',
+              diagnostic_endpoint: api,
+              provider_response: data,
+            },
+          };
+        }
         status.textContent = data.ok ? 'Gemini is working' : 'Gemini request failed';
         status.className = data.ok ? 'ok' : 'bad';
         result.textContent = JSON.stringify(data, null, 2);
