@@ -32,16 +32,16 @@
       status.textContent = 'Testing…';
       status.className = '';
       result.textContent = `Checking ${api}\nThis checks backend-to-Gemini connectivity, not the browser's connection to Gemini.`;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 60000);
+      const waiting = setTimeout(() => { status.textContent = 'Still waiting for the server…'; }, 10000);
       try {
-        const response = await fetch(api, { method: 'GET', cache: 'no-store' });
+        const response = await fetch(api, { method: 'GET', cache: 'no-store', signal: controller.signal });
         const contentType = response.headers.get('content-type') || '';
         const rawBody = await response.text();
         let data;
-        try {
-          data = contentType.includes('application/json') ? JSON.parse(rawBody) : null;
-        } catch (_) {
-          data = null;
-        }
+        try { data = contentType.includes('application/json') ? JSON.parse(rawBody) : null; }
+        catch (_) { data = null; }
         if (!data) {
           throw new Error([
             `The server replied with HTTP ${response.status} ${response.statusText}.`,
@@ -51,35 +51,42 @@
         }
         status.textContent = data.ok ? 'Gemini is working' : 'Gemini request failed';
         status.className = data.ok ? 'ok' : 'bad';
-        result.textContent = JSON.stringify({
-          diagnostic_endpoint: api,
-          page_origin: location.origin,
-          diagnostic_http_status: response.status,
-          ...data,
-        }, null, 2);
+        result.textContent = JSON.stringify(data, null, 2);
       } catch (error) {
-        status.textContent = 'Diagnostic request failed';
+        status.textContent = error?.name === 'AbortError' ? 'Server did not respond within 60 seconds' : 'Diagnostic request failed';
         status.className = 'bad';
         const detail = error instanceof Error ? error.message : String(error);
         const browserNetworkFailure = error instanceof TypeError;
         result.textContent = JSON.stringify({
-          diagnostic_endpoint: api,
-          page_origin: location.origin,
-          failure_stage: 'browser_to_backend',
-          error_type: error?.name || 'UnknownError',
-          error: detail,
-          likely_causes: browserNetworkFailure ? [
-            'The deployed backend URL is unavailable or DNS/TLS connection failed.',
-            'The backend CORS allowlist does not include this page origin.',
-            'A proxy, firewall, or browser extension blocked the request.',
-          ] : [],
-          checks: [
-            `Open ${apiBase}/api/health in this browser to check backend reachability.`,
-            'If health works but this page fails, inspect the browser Network panel for the Gemini diagnostic request and its CORS response headers.',
-          ],
-          note: 'Browser fetch errors cannot reveal a response body when the browser blocks the response. This report shows the endpoint and separates browser-to-backend failures from backend-to-Gemini errors.',
+          ok: false,
+          http_status: null,
+          model: null,
+          api_key_configured: null,
+          response_text: '',
+          error: error?.name === 'AbortError' ? 'The backend did not respond before the 60-second browser timeout.' : detail,
+          diagnostics: {
+            diagnostic_endpoint: api,
+            page_origin: location.origin,
+            stage: 'browser_to_backend',
+            error_type: error?.name || 'UnknownError',
+            likely_causes: browserNetworkFailure ? [
+              'The deployed backend URL is unavailable or DNS/TLS connection failed.',
+              'The backend CORS allowlist does not include this page origin.',
+              'A proxy, firewall, or browser extension blocked the request.',
+            ] : error?.name === 'AbortError' ? [
+              'The Modal web service may be cold-starting, unhealthy, or unreachable.',
+              'Check the Modal deployment and service logs, then retry.',
+            ] : [],
+            checks: [
+              `Open ${apiBase}/api/health in this browser to check backend reachability.`,
+              'If health works but this page fails, inspect the browser Network panel for the Gemini diagnostic request and its CORS response headers.',
+            ],
+            note: 'Browser fetch errors cannot reveal a response body when the browser blocks the response.',
+          },
         }, null, 2);
       } finally {
+        clearTimeout(timeout);
+        clearTimeout(waiting);
         run.disabled = false;
       }
     });
