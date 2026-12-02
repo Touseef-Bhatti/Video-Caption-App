@@ -974,9 +974,12 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
 
   Widget _videoFirstScreen(String message, {VoidCallback? onRetry}) {
     final controller = _video;
-    final ready = controller?.value.isInitialized == true;
-    final ratio = ready && controller!.value.aspectRatio > 0
-        ? controller.value.aspectRatio
+    final readyController = controller != null && controller.value.isInitialized
+        ? controller
+        : null;
+    final ready = readyController != null;
+    final ratio = readyController != null && readyController.value.aspectRatio > 0
+        ? readyController.value.aspectRatio
         : 9 / 16;
     return Scaffold(
       appBar: AppBar(title: const Text('Caption Studio')),
@@ -999,14 +1002,15 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
                         children: [
                           const ColoredBox(color: Colors.black),
                           if (ready)
-                            VideoPlayer(controller!, key: _videoWidgetKey)
+                            VideoPlayer(readyController, key: _videoWidgetKey)
                           else
                             const Center(child: CircularProgressIndicator()),
-                          if (ready && !controller.value.isPlaying)
+                          if (readyController != null &&
+                              !readyController.value.isPlaying)
                             Center(
                               child: IconButton.filledTonal(
                                 iconSize: 40,
-                                onPressed: controller.play,
+                                onPressed: readyController.play,
                                 icon: const Icon(Icons.play_arrow),
                               ),
                             ),
@@ -1016,7 +1020,7 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
                   ),
                 ),
                 if (ready)
-                  VideoProgressIndicator(controller!,
+                  VideoProgressIndicator(readyController,
                       allowScrubbing: true,
                       padding: const EdgeInsets.symmetric(vertical: 12)),
                 const SizedBox(height: 12),

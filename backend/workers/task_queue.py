@@ -17,8 +17,14 @@ class ModalTask:
         import modal
 
         settings = get_settings()
+        # Job workers use the default Modal input route because .spawn() is
+        # currently unsupported for functions routed through ap-south. Their
+        # compute remains pinned to Mumbai in modal_app.py.
+        suffix = settings.modal_function_suffix
+        if self.name in {"process_video_job", "rerender_project_job"}:
+            suffix = os.environ.get("MODAL_WORKER_FUNCTION_SUFFIX", suffix)
         function = modal.Function.from_name(
-            settings.modal_app_name, self.name + settings.modal_function_suffix
+            settings.modal_app_name, self.name + suffix
         )
         if self.name == "rerender_project_job" and len(args) >= 5:
             resolution, fps = int(args[3]), int(args[4])

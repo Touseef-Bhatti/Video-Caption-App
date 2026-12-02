@@ -69,8 +69,8 @@ and browser access. For a custom domain, configure it in Modal and include
 | Function | Resources | Purpose |
 |---|---|---|
 | `web` | 1 CPU core, 2 GiB, at most 2 containers | Flutter files and FastAPI |
-| `process_video_job` | 1 CPU core, 2 GiB, at most 4 containers | Audio extraction and Gemini transcription |
-| `rerender_project_job` | T4/L4/A10 selected by export profile, 4 CPU cores, 8 GiB, 30-minute timeout, at most 1 container per GPU profile | Caption graphics, compositing, video encoding |
+| `process_video_job-worker` | 1 CPU core, 2 GiB, at most 4 containers | Audio extraction and Gemini transcription |
+| `rerender_project_job-worker` | T4/L4/A10 selected by export profile, 4 CPU cores, 8 GiB, 30-minute timeout, at most 1 container per GPU profile | Caption graphics, compositing, video encoding |
 | `cleanup_expired_files` | Every 15 minutes | Expired upload chunks and interrupted job recovery |
 | `migrate` | Explicit one-off command | Alembic migrations |
 | `check_render_hardware` | Explicit one-off command | Actual NVENC encode smoke test |
@@ -135,12 +135,13 @@ upload sessions expire after the configured retention.
 
 ## Region and storage location
 
-The web endpoint and processing/render workers run and route through Modal's
-`ap-south` region (Mumbai). Since Modal does not allow changing the routing
-region of an existing function, the Mumbai functions use the `-ap-south` suffix;
-the previous `us-east` functions remain deployed during cutover. Update the
-Cloudflare Pages `API_BASE_URL` above and rebuild/redeploy Pages so the website
-and mobile browsers use the Mumbai API.
+The web endpoint routes through Modal's `ap-south` input plane (Mumbai). The
+processing and render workers compute in Mumbai but use Modal's default input
+route: `.spawn()` is not supported for workers routed through `ap-south`. They
+use the `-worker` function suffix so their routing can differ from the API and
+existing `-ap-south` functions. Modal does not allow changing a function's
+routing region after deployment. The Cloudflare Pages `API_BASE_URL` above
+continues to point to the Mumbai API.
 
 Modal currently stores durable Volume data in US object storage, even when the
 app runs in Mumbai. Function payloads larger than 2 MiB also route through US

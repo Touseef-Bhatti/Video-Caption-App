@@ -16,9 +16,13 @@ SECRET_NAME = os.environ.get("MODAL_CONFIG_SECRET", "caption-app-config")
 RENDER_GPU = os.environ.get("MODAL_RENDER_GPU", "auto")
 MODAL_REGION = "ap-south"
 MODAL_ROUTING_REGION = "ap-south"
-# Modal does not permit changing a function's routing region after its first
-# deployment. Deploy Mumbai functions alongside the existing US functions.
+# Keep the Mumbai-routed endpoint and region-specific functions under new names;
+# Modal does not permit changing a function's routing region after deployment.
 FUNCTION_SUFFIX = "-ap-south"
+# Modal currently does not support spawning jobs routed through the ap-south
+# input plane. Keep worker compute in Mumbai, but give workers the default
+# input route using new function names so existing deployments remain intact.
+WORKER_FUNCTION_SUFFIX = "-worker"
 STORAGE_PATH = "/mnt/modal-storage"
 STORAGE_VOLUME_NAME = os.environ.get("MODAL_STORAGE_VOLUME", "caption-app-media")
 GPU_REQUEST = (["T4", "L4", "A10"] if RENDER_GPU.lower() == "auto"
@@ -35,6 +39,7 @@ RUNTIME_ENV = {
     "JOB_BACKEND": "modal",
     "MODAL_APP_NAME": APP_NAME,
     "MODAL_FUNCTION_SUFFIX": FUNCTION_SUFFIX,
+    "MODAL_WORKER_FUNCTION_SUFFIX": WORKER_FUNCTION_SUFFIX,
     "MODAL_RENDER_GPU": RENDER_GPU,
     "STORAGE_PROVIDER": "modal",
     "MODAL_STORAGE_VOLUME": STORAGE_VOLUME_NAME,
@@ -96,7 +101,7 @@ def web():
 @app.function(image=image, secrets=[secret], cpu=1, memory=2048,
               timeout=7200, max_containers=4, retries=0,
               volumes={STORAGE_PATH: media_volume}, region=MODAL_REGION,
-              routing_region=MODAL_ROUTING_REGION, name="process_video_job" + FUNCTION_SUFFIX)
+              name="process_video_job" + WORKER_FUNCTION_SUFFIX)
 def process_video_job(job_id: str):
     os.environ.update(RUNTIME_ENV)
     from workers.tasks import process_video_job as process
@@ -108,7 +113,7 @@ def process_video_job(job_id: str):
               gpu=GPU_REQUEST,
               timeout=1800, max_containers=1, retries=0,
               volumes={STORAGE_PATH: media_volume}, region=MODAL_REGION,
-              routing_region=MODAL_ROUTING_REGION, name="rerender_project_job" + FUNCTION_SUFFIX)
+              name="rerender_project_job" + WORKER_FUNCTION_SUFFIX)
 def rerender_project_job(
     job_id: str,
     quality: str = "standard",
