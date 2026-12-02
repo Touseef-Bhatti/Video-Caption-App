@@ -149,7 +149,7 @@ async def get_system_diagnostics(
 
 @router.get("/gemini")
 @limiter.limit("5/hour")
-async def test_gemini(request: Request) -> dict | JSONResponse:
+async def test_gemini(request: Request):
     """Run a small, rate-limited Gemini probe without returning its API key."""
     settings = get_settings()
 
