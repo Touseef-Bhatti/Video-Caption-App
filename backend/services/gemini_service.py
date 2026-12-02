@@ -19,9 +19,12 @@ import asyncio
 import hashlib
 import json
 import logging
+import random
 import re
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import httpx
@@ -112,6 +115,10 @@ class GeminiPermanentError(Exception):
 
 class GeminiTransientError(Exception):
     """Timeout, 5xx, rate limit -- safe to retry with backoff."""
+
+    def __init__(self, message: str, *, retry_after_seconds: float | None = None):
+        super().__init__(message)
+        self.retry_after_seconds = retry_after_seconds
 
 
 class GeminiMalformedResponseError(Exception):
@@ -218,7 +225,17 @@ async def _call_gemini_once(client: httpx.AsyncClient, audio_path: Path, correct
     )
 
     if resp.status_code == 429 or resp.status_code >= 500:
-        raise GeminiTransientError(f"Gemini returned {resp.status_code}")
+        try:
+            body = resp.json()
+        except ValueError:
+            body = {}
+        error = body.get("error", {}) if isinstance(body, dict) else {}
+        detail = error.get("message", "") if isinstance(error, dict) else ""
+        message = f"Gemini returned {resp.status_code}"
+        if detail:
+            message += f": {str(detail)[:500]}"
+        retry_after = _retry_after_seconds(resp, error if isinstance(error, dict) else {})
+        raise GeminiTransientError(message, retry_after_seconds=retry_after)
     if resp.status_code >= 400:
         # Log full body server-side only -- never surface to the client.
         logger.error("Gemini permanent error %s: %s", resp.status_code, resp.text[:2000])
@@ -231,27 +248,66 @@ async def _call_gemini_once(client: httpx.AsyncClient, audio_path: Path, correct
         raise GeminiMalformedResponseError(f"Unexpected Gemini response shape: {e}")
 
 
+def _retry_after_seconds(response: httpx.Response, error: dict) -> float | None:
+    """Read standard Retry-After or Google's structured RetryInfo, if present."""
+    value = response.headers.get("retry-after")
+    if value:
+        try:
+            return max(0.0, float(value))
+        except ValueError:
+            try:
+                retry_at = parsedate_to_datetime(value)
+                if retry_at.tzinfo is None:
+                    retry_at = retry_at.replace(tzinfo=timezone.utc)
+                return max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds())
+            except (TypeError, ValueError, OverflowError):
+                pass
+
+    for detail in error.get("details") or []:
+        if not isinstance(detail, dict) or not str(detail.get("@type", "")).endswith("RetryInfo"):
+            continue
+        delay = detail.get("retryDelay")
+        if isinstance(delay, str) and delay.endswith("s"):
+            try:
+                return max(0.0, float(delay[:-1]))
+            except ValueError:
+                pass
+    return None
+
+
 async def _transcribe_chunk_with_retry(client: httpx.AsyncClient, audio_path: Path,
                                        caption_language: str = "auto") -> GeminiTranscriptResponse:
-    """Exponential backoff on transient errors; one correction attempt on
-    malformed JSON; gives up cleanly past gemini_max_retries (never loops forever,
-    satisfying section 57)."""
+    """Retry provider outages with bounded jittered backoff; correct malformed JSON separately."""
     last_error: Exception | None = None
     correction_hint: str | None = None
+    malformed_attempts = 0
+    transient_attempts = 0
+    malformed_limit = max(1, settings.gemini_max_retries)
+    transient_limit = max(1, settings.gemini_transient_max_attempts)
 
-    for attempt in range(settings.gemini_max_retries):
+    while malformed_attempts < malformed_limit and transient_attempts < transient_limit:
         try:
             raw_text = await _call_gemini_once(client, audio_path, correction_hint, caption_language)
             try:
                 return _parse_and_validate(raw_text)
             except (json.JSONDecodeError, ValidationError) as e:
+                malformed_attempts += 1
                 correction_hint = str(e)[:300]
                 last_error = GeminiMalformedResponseError(str(e))
-                continue  # retry immediately with a correction prompt, still counts against max_retries
+                continue
         except GeminiTransientError as e:
             last_error = e
-            await asyncio.sleep(min(2 ** attempt, 30))
-            continue
+            transient_attempts += 1
+            logger.warning(
+                "Gemini transient error on attempt %d/%d: %s",
+                transient_attempts, transient_limit, e,
+            )
+            if transient_attempts >= transient_limit:
+                break
+            ceiling = min(2 ** (transient_attempts - 1), 60)
+            backoff = random.uniform(max(1.0, ceiling * 0.5), ceiling * 1.5)
+            delay = max(backoff, e.retry_after_seconds or 0.0)
+            await asyncio.sleep(min(delay, 300.0))
         except GeminiPermanentError:
             raise  # never retry a permanent error
 

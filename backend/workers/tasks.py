@@ -244,6 +244,13 @@ def process_video_job(self, job_id: str) -> None:
         # Expected/validation-style errors -> safe to show the message directly.
         _save_diagnostics(session, job, diagnostics)
         _update_job(session, job, status=JobStatus.failed, stage="Failed", error=str(e))
+    except gemini_service.GeminiTransientError:
+        logger.exception("Gemini remained unavailable after retries for job %s", job_id)
+        _save_diagnostics(session, job, diagnostics)
+        _update_job(
+            session, job, status=JobStatus.failed, stage="Failed",
+            error="Gemini is temporarily busy. Your video is saved; retry caption generation in a few minutes.",
+        )
     except Exception:
         # Keep the user-facing error generic while preserving the traceback in
         # worker logs for diagnosis.

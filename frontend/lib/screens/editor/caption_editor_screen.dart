@@ -53,6 +53,7 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
   bool _isSaveRenderBusy = false;
   Timer? _captionRetryTimer;
   bool _captionLoadInProgress = false;
+  bool _isRetryingCaptions = false;
   bool _renewingVideoUrl = false;
   DateTime? _lastVideoUrlRenewalAt;
 
@@ -85,6 +86,35 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
           .load(silent: true);
     } finally {
       _captionLoadInProgress = false;
+    }
+  }
+
+  Future<void> _retryFailedCaptionJob() async {
+    final jobId = widget.jobId;
+    if (jobId == null || _isRetryingCaptions) return;
+    setState(() => _isRetryingCaptions = true);
+    try {
+      await ref.read(jobActionsProvider).retryCaptionJob(jobId);
+      ref.invalidate(jobStatusStreamProvider(jobId));
+      _captionRetryTimer?.cancel();
+      _captionRetryTimer = Timer.periodic(
+        const Duration(seconds: 2),
+        (_) => _retryCaptionsWhenReady(),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not retry caption generation. Please try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isRetryingCaptions = false);
     }
   }
 
@@ -484,6 +514,9 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(captionEditorProvider(widget.projectId));
     final notifier = ref.read(captionEditorProvider(widget.projectId).notifier);
+    final activeJob = widget.jobId == null
+        ? null
+        : ref.watch(jobStatusStreamProvider(widget.jobId!)).valueOrNull;
 
     ref.listen<AsyncValue<String>>(videoPreviewUrlProvider(widget.projectId),
         (_, next) {
@@ -502,10 +535,25 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
       );
     }
     if (state.transcript == null) {
+      var message = state.errorMessage ?? 'Waiting for captions to finish…';
+      if (activeJob?.isFailed == true) {
+        message = activeJob!.error ??
+            'Caption generation did not finish. Your video is saved; you can retry.';
+      } else if (activeJob?.isCancelled == true) {
+        message = 'Caption generation was cancelled. You can retry it.';
+      } else if (activeJob != null && !activeJob.isTerminal) {
+        message = 'Generating captions: ${activeJob.stage}…';
+      }
       return _withWorkspaceHeader(
         _videoFirstScreen(
-          state.errorMessage ?? 'Waiting for captions to finish…',
-          onRetry: () => notifier.load(),
+          message,
+          onRetry: activeJob?.isFailed == true
+              ? _retryFailedCaptionJob
+              : () => notifier.load(),
+          retryLabel: activeJob?.isFailed == true
+              ? 'Retry caption generation'
+              : 'Reload captions',
+          isRetrying: _isRetryingCaptions,
         ),
         hasUnsavedChanges: state.hasUnsavedChanges,
       );
@@ -972,7 +1020,12 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
     );
   }
 
-  Widget _videoFirstScreen(String message, {VoidCallback? onRetry}) {
+  Widget _videoFirstScreen(
+    String message, {
+    VoidCallback? onRetry,
+    String retryLabel = 'Retry',
+    bool isRetrying = false,
+  }) {
     final controller = _video;
     final readyController = controller != null && controller.value.isInitialized
         ? controller
@@ -1026,7 +1079,17 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
                 const SizedBox(height: 12),
                 Text(message, textAlign: TextAlign.center),
                 if (onRetry != null)
-                  TextButton(onPressed: onRetry, child: const Text('Retry')),
+                  TextButton.icon(
+                    onPressed: isRetrying ? null : onRetry,
+                    icon: isRetrying
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh),
+                    label: Text(isRetrying ? 'Retrying…' : retryLabel),
+                  ),
               ],
             ),
           ),

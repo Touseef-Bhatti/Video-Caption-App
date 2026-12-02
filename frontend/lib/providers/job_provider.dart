@@ -62,4 +62,8 @@ class JobActions {
   Future<void> cancelJob(String jobId) async {
     await _ref.read(apiClientProvider).post('/api/jobs/$jobId/cancel');
   }
+
+  Future<void> retryCaptionJob(String jobId) async {
+    await _ref.read(apiClientProvider).post('/api/jobs/$jobId/retry');
+  }
 }

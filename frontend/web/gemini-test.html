@@ -22,7 +22,16 @@
     const run = document.getElementById('run');
     const status = document.getElementById('status');
     const result = document.getElementById('result');
+    const localHosts = new Set(['localhost', '127.0.0.1', '::1']);
+    const isLocal = localHosts.has(location.hostname);
+    if (!isLocal) {
+      run.disabled = true;
+      status.textContent = 'Local-only diagnostic';
+      status.className = '';
+      result.textContent = 'This page checks a development backend at localhost:9001. Open it from your local development server; production Gemini checks are disabled.';
+    }
     run.addEventListener('click', async () => {
+      if (!isLocal) return;
       run.disabled = true;
       status.textContent = 'Testing…';
       status.className = '';
