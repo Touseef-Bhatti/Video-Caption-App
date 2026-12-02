@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import httpx
 import boto3
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +15,6 @@ from botocore.client import Config
 from app.config import get_settings
 from app.database import get_db
 from app.security import get_current_user_id
-from app.limiter import limiter
 from models.models import ProcessingJob, Project
 
 router = APIRouter(prefix="/api/diagnostics", tags=["diagnostics"])
@@ -148,9 +147,8 @@ async def get_system_diagnostics(
 
 
 @router.get("/gemini")
-@limiter.limit("5/hour")
-async def test_gemini(request: Request):
-    """Run a small, rate-limited Gemini probe without returning its API key."""
+async def test_gemini():
+    """Run a Gemini probe without returning its API key."""
     settings = get_settings()
 
     url = (
