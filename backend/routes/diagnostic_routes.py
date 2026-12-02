@@ -15,6 +15,7 @@ from botocore.client import Config
 from app.config import get_settings
 from app.database import get_db
 from app.security import get_current_user_id
+from services.gemini_keys import post_gemini
 from models.models import ProcessingJob, Project
 
 router = APIRouter(prefix="/api/diagnostics", tags=["diagnostics"])
@@ -160,17 +161,18 @@ async def test_gemini():
     started = asyncio.get_running_loop().time()
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(20, connect=5)) as client:
-            response = await client.post(
+            response = await post_gemini(
+                client,
                 url,
-                headers={"x-goog-api-key": settings.gemini_api_key},
                 json=payload,
+                settings=settings,
             )
     except httpx.TimeoutException as exc:
         return JSONResponse(status_code=504, content={
             "ok": False,
             "http_status": 504,
             "model": settings.gemini_model,
-            "api_key_configured": bool(settings.gemini_api_key),
+            "api_key_configured": bool(settings.gemini_api_key or settings.gemini_api_key_2),
             "response_text": "",
             "error": "Gemini request timed out.",
             "diagnostics": {
@@ -186,7 +188,7 @@ async def test_gemini():
             "ok": False,
             "http_status": 502,
             "model": settings.gemini_model,
-            "api_key_configured": bool(settings.gemini_api_key),
+            "api_key_configured": bool(settings.gemini_api_key or settings.gemini_api_key_2),
             "response_text": "",
             "error": "Could not connect to Gemini.",
             "diagnostics": {
@@ -213,9 +215,10 @@ async def test_gemini():
 
     error_message = error.get("message", "") if isinstance(error, dict) else ""
     provider_body_excerpt = response.text[:1200]
-    if settings.gemini_api_key:
-        error_message = str(error_message).replace(settings.gemini_api_key, "[REDACTED]")
-        provider_body_excerpt = provider_body_excerpt.replace(settings.gemini_api_key, "[REDACTED]")
+    for api_key in (settings.gemini_api_key, settings.gemini_api_key_2):
+        if api_key:
+            error_message = str(error_message).replace(api_key, "[REDACTED]")
+            provider_body_excerpt = provider_body_excerpt.replace(api_key, "[REDACTED]")
     error_status = error.get("status") if isinstance(error, dict) else None
     error_code = error.get("code") if isinstance(error, dict) else None
     hint = "Gemini accepted the diagnostic request." if response.is_success else (
@@ -228,7 +231,7 @@ async def test_gemini():
         "ok": response.is_success,
         "http_status": response.status_code,
         "model": settings.gemini_model,
-        "api_key_configured": bool(settings.gemini_api_key),
+        "api_key_configured": bool(settings.gemini_api_key or settings.gemini_api_key_2),
         "response_text": text,
         "error": "" if response.is_success else (error_message or f"Gemini returned HTTP {response.status_code}."),
     }

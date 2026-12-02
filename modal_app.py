@@ -13,6 +13,9 @@ from fastapi.middleware.cors import CORSMiddleware
 ROOT = Path(__file__).resolve().parent
 APP_NAME = os.environ.get("MODAL_APP_NAME", "video-caption-app")
 SECRET_NAME = os.environ.get("MODAL_CONFIG_SECRET", "caption-app-config")
+GEMINI_KEYS_SECRET_NAME = os.environ.get(
+    "MODAL_GEMINI_KEYS_SECRET", "caption-app-gemini-keys"
+)
 RENDER_GPU = os.environ.get("MODAL_RENDER_GPU", "auto")
 MODAL_REGION = "ap-south"
 MODAL_ROUTING_REGION = "ap-south"
@@ -30,6 +33,7 @@ GPU_REQUEST = (["T4", "L4", "A10"] if RENDER_GPU.lower() == "auto"
 
 app = modal.App(APP_NAME)
 secret = modal.Secret.from_name(SECRET_NAME)
+gemini_keys_secret = modal.Secret.from_name(GEMINI_KEYS_SECRET_NAME)
 media_volume = modal.Volume.from_name(
     STORAGE_VOLUME_NAME, create_if_missing=True, version=2,
 )
@@ -59,7 +63,7 @@ image = (
 )
 
 
-@app.function(image=image, secrets=[secret], cpu=1, memory=2048,
+@app.function(image=image, secrets=[secret, gemini_keys_secret], cpu=1, memory=2048,
               timeout=600, max_containers=2, min_containers=0,
               volumes={STORAGE_PATH: media_volume}, region=MODAL_REGION,
               routing_region=MODAL_ROUTING_REGION, name="web" + FUNCTION_SUFFIX)
@@ -98,7 +102,7 @@ def web():
     )
 
 
-@app.function(image=image, secrets=[secret], cpu=1, memory=2048,
+@app.function(image=image, secrets=[secret, gemini_keys_secret], cpu=1, memory=2048,
               timeout=7200, max_containers=4, retries=0,
               volumes={STORAGE_PATH: media_volume}, region=MODAL_REGION,
               name="process_video_job" + WORKER_FUNCTION_SUFFIX)
@@ -109,7 +113,7 @@ def process_video_job(job_id: str):
     process.run(job_id)
 
 
-@app.function(image=image, secrets=[secret], cpu=4, memory=8192,
+@app.function(image=image, secrets=[secret, gemini_keys_secret], cpu=4, memory=8192,
               gpu=GPU_REQUEST,
               timeout=1800, max_containers=1, retries=0,
               volumes={STORAGE_PATH: media_volume}, region=MODAL_REGION,

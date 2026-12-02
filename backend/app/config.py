@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     chunk_storage_backend: Literal["local", "object_storage"] = "local"
 
     gemini_api_key: str
+    gemini_api_key_2: str = ""
     gemini_model: str = "gemini-2.0-flash"
     gemini_max_retries: int = 3
     gemini_transient_max_attempts: int = 6

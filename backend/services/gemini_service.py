@@ -31,6 +31,7 @@ import httpx
 from pydantic import ValidationError
 
 from app.config import get_settings
+from services.gemini_keys import post_gemini
 from schemas.schemas import GeminiTranscriptResponse, GeminiSegment, GeminiWord
 
 logger = logging.getLogger("gemini_service")
@@ -217,9 +218,9 @@ async def _call_gemini_once(client: httpx.AsyncClient, audio_path: Path, correct
             "thinkingConfig": {"thinkingLevel": "minimal"},
         },
     }
-    resp = await client.post(
+    resp = await post_gemini(
+        client,
         url,
-        headers={"x-goog-api-key": settings.gemini_api_key},
         json=payload,
         timeout=180.0,
     )
@@ -521,9 +522,9 @@ Input:
             last_error: Exception | None = None
             for attempt in range(settings.gemini_max_retries):
                 try:
-                    response = await client.post(
+                    response = await post_gemini(
+                        client,
                         GEMINI_ENDPOINT.format(model=settings.gemini_model),
-                        headers={"x-goog-api-key": settings.gemini_api_key},
                         json={
                             "contents": [{"parts": [{"text": prompt}]}],
                             "generationConfig": {
@@ -631,9 +632,9 @@ Input:
             last_error: Exception | None = None
             for attempt in range(settings.gemini_max_retries):
                 try:
-                    response = await client.post(
+                    response = await post_gemini(
+                        client,
                         GEMINI_ENDPOINT.format(model=settings.gemini_model),
-                        headers={"x-goog-api-key": settings.gemini_api_key},
                         json={
                             "contents": [{"parts": [{"text": prompt}]}],
                             "generationConfig": {
