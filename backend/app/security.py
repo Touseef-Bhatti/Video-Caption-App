@@ -1,13 +1,13 @@
 from datetime import datetime, timedelta, timezone
 from jose import jwt, JWTError
 from passlib.context import CryptContext
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
 from app.config import get_settings
 
 settings = get_settings()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 
 def hash_password(password: str) -> str:
@@ -36,5 +36,27 @@ def decode_access_token(token: str) -> str:
         raise HTTPException(status_code=401, detail="Invalid or expired session. Please log in again.")
 
 
-async def get_current_user_id(token: str = Depends(oauth2_scheme)) -> str:
-    return decode_access_token(token)
+async def get_current_user_id(
+    request: Request,
+    token: str | None = Depends(oauth2_scheme),
+) -> str:
+    """Accept legacy bearer tokens and same-origin browser session cookies.
+
+    Cookie-authenticated write requests require an allowed Origin to reduce
+    cross-site request forgery risk. Bearer clients keep their existing flow.
+    """
+    if token:
+        return decode_access_token(token)
+
+    cookie_token = request.cookies.get("caption_session")
+    if not cookie_token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+        allowed_origins = set(settings.cors_allowed_origins_list)
+        request_origin = f"{request.url.scheme}://{request.url.netloc}"
+        if not origin or (origin.rstrip("/") not in allowed_origins and origin.rstrip("/") != request_origin):
+            raise HTTPException(status_code=403, detail="Invalid request origin")
+
+    return decode_access_token(cookie_token)

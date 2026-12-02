@@ -490,13 +490,14 @@ class CaptionEditorNotifier extends StateNotifier<CaptionEditorState> {
     if (transcript == null ||
         segmentIndex < 0 ||
         segmentIndex >= transcript.segments.length) return;
-    final segments = [...transcript.segments];
-    segments[segmentIndex] = segments[segmentIndex].copyWith(
-      positionX: x.clamp(0.05, 0.95).toDouble(),
-      positionY: y.clamp(0.05, 0.95).toDouble(),
-      scale: scale.clamp(0.5, 2).toDouble(),
-      rotationDegrees: rotationDegrees.clamp(-30, 30).toDouble(),
-    );
+    final segments = transcript.segments
+        .map((segment) => segment.copyWith(
+              positionX: x.clamp(0.05, 0.95).toDouble(),
+              positionY: y.clamp(0.05, 0.95).toDouble(),
+              scale: scale.clamp(0.5, 2).toDouble(),
+              rotationDegrees: rotationDegrees.clamp(-30, 30).toDouble(),
+            ))
+        .toList();
     _recordEdit();
     _editRevision++;
     state = state.copyWith(
@@ -518,14 +519,15 @@ class CaptionEditorNotifier extends StateNotifier<CaptionEditorState> {
     if (transcript == null ||
         segmentIndex < 0 ||
         segmentIndex >= transcript.segments.length) return;
-    final segments = [...transcript.segments];
-    segments[segmentIndex] = segments[segmentIndex].copyWith(
-      stylePreset: stylePreset,
-      fontFamily: fontFamily,
-      clearFontFamily: clearFontFamily,
-      fontSize: fontSize,
-      motionEnabled: motionEnabled,
-    );
+    final segments = transcript.segments
+        .map((segment) => segment.copyWith(
+              stylePreset: stylePreset,
+              fontFamily: fontFamily,
+              clearFontFamily: clearFontFamily,
+              fontSize: fontSize,
+              motionEnabled: motionEnabled,
+            ))
+        .toList();
     _recordEdit();
     _editRevision++;
     state = state.copyWith(
@@ -573,6 +575,40 @@ class CaptionEditorNotifier extends StateNotifier<CaptionEditorState> {
     _editRevision++;
     state = state.copyWith(
       videoFormat: format,
+      hasUnsavedChanges: true,
+      hasUnrenderedChanges: true,
+    );
+  }
+
+  /// Reflows timed words into caption cards with the requested word count.
+  void setWordsPerCaption(int count) {
+    if (count < 1 || count > 9) return;
+    final transcript = state.transcript;
+    if (transcript == null) return;
+    final rebuilt = <CaptionSegment>[];
+    for (final segment in transcript.segments) {
+      if (segment.words.isEmpty) {
+        rebuilt.add(segment);
+        continue;
+      }
+      for (var start = 0; start < segment.words.length; start += count) {
+        final words = segment.words.skip(start).take(count).toList();
+        rebuilt.add(segment.copyWith(
+          start: words.first.start,
+          end: words.last.end,
+          text: words.map((word) => word.text).join(' '),
+          words: words,
+        ));
+      }
+    }
+    if (rebuilt.length == transcript.segments.length &&
+        rebuilt.asMap().entries.every(
+            (entry) => entry.value.text == transcript.segments[entry.key].text))
+      return;
+    _recordEdit();
+    _editRevision++;
+    state = state.copyWith(
+      transcript: transcript.copyWith(segments: rebuilt),
       hasUnsavedChanges: true,
       hasUnrenderedChanges: true,
     );

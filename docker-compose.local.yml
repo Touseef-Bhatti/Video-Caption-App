@@ -27,8 +27,6 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
-      args:
-        API_BASE_URL: http://localhost:9001
     restart: unless-stopped
     ports:
       - "9000:80"

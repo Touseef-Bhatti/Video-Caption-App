@@ -56,16 +56,73 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
   bool _isRetryingCaptions = false;
   bool _renewingVideoUrl = false;
   DateTime? _lastVideoUrlRenewalAt;
+  bool _startupSetupShown = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.jobId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_startupSetupShown) _showStartupSetup();
+      });
+    }
     // The upload is stored before the caption job starts. Keep trying the
     // captions endpoint while showing the source video immediately.
     _captionRetryTimer = Timer.periodic(
       const Duration(seconds: 2),
       (_) => _retryCaptionsWhenReady(),
     );
+  }
+
+  Future<void> _showStartupSetup() async {
+    _startupSetupShown = true;
+    final settings = await showDialog<_CaptionStartupSettings>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _CaptionStartupWizard(),
+    );
+    if (!mounted) return;
+    if (settings?.cancelled == true) {
+      if (widget.jobId != null) {
+        try {
+          await ref.read(jobActionsProvider).cancelJob(widget.jobId!);
+        } catch (_) {
+          // The job may already have completed or stopped.
+        }
+      }
+      if (mounted) context.go('/upload');
+      return;
+    }
+    final chosen = settings ??
+        const _CaptionStartupSettings(2, true, 'original', 'classic');
+    final notifier = ref.read(captionEditorProvider(widget.projectId).notifier);
+    // Keep the editor interactive while the transcription job continues in the background.
+    if (widget.jobId != null) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _CaptionGenerationDialog(jobId: widget.jobId!),
+      );
+    }
+    if (!mounted) return;
+    for (var i = 0;
+        i < 12 &&
+            ref.read(captionEditorProvider(widget.projectId)).transcript ==
+                null;
+        i++) {
+      await notifier.load(silent: true);
+      if (ref.read(captionEditorProvider(widget.projectId)).transcript ==
+          null) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+    }
+    notifier.setWordsPerCaption(chosen.words);
+    notifier.setVideoFormat(chosen.ratio);
+    notifier.setPreset(chosen.presetId);
+    notifier.setStyleOverrides(ref
+        .read(captionEditorProvider(widget.projectId))
+        .styleOverrides
+        .copyWith(motionEnabled: chosen.animation));
   }
 
   Future<void> _retryCaptionsWhenReady() async {
@@ -110,7 +167,9 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not retry caption generation. Please try again.')),
+          const SnackBar(
+              content: Text(
+                  'Could not retry caption generation. Please try again.')),
         );
       }
     } finally {
@@ -1031,9 +1090,10 @@ class _CaptionEditorScreenState extends ConsumerState<CaptionEditorScreen> {
         ? controller
         : null;
     final ready = readyController != null;
-    final ratio = readyController != null && readyController.value.aspectRatio > 0
-        ? readyController.value.aspectRatio
-        : 9 / 16;
+    final ratio =
+        readyController != null && readyController.value.aspectRatio > 0
+            ? readyController.value.aspectRatio
+            : 9 / 16;
     return Scaffold(
       appBar: AppBar(title: const Text('Caption Studio')),
       body: Center(
@@ -3545,6 +3605,222 @@ class _EditorSectionHeading extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CaptionStartupSettings {
+  const _CaptionStartupSettings(
+      this.words, this.animation, this.ratio, this.presetId,
+      {this.cancelled = false});
+  final int words;
+  final bool animation;
+  final String ratio;
+  final String presetId;
+  final bool cancelled;
+}
+
+class _CaptionStartupWizard extends StatefulWidget {
+  const _CaptionStartupWizard();
+  @override
+  State<_CaptionStartupWizard> createState() => _CaptionStartupWizardState();
+}
+
+class _CaptionStartupWizardState extends State<_CaptionStartupWizard> {
+  int _step = 0;
+  int _words = 2;
+  bool _animation = true;
+  String _ratio = 'original';
+  String _presetId = 'classic';
+  String _templateQuery = '';
+  String _templateType = 'all';
+  final _custom = TextEditingController();
+
+  @override
+  void dispose() {
+    _custom.dispose();
+    super.dispose();
+  }
+
+  void _next() {
+    if (_step < 2) {
+      setState(() => _step++);
+      return;
+    }
+    Navigator.pop(context,
+        _CaptionStartupSettings(_words, _animation, _ratio, _presetId));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title =
+        ['Words on screen', 'Caption templates', 'Video ratio'][_step];
+    return AlertDialog(
+      title: Text(title),
+      content: SizedBox(
+        width: 560,
+        height: _step == 1 ? 490 : null,
+        child: switch (_step) {
+          0 => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                      'Choose how many words appear together (up to 9).'),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, children: [
+                    for (var n = 1; n <= 4; n++)
+                      ChoiceChip(
+                          label: Text('$n'),
+                          selected: _words == n,
+                          onSelected: (_) => setState(() => _words = n))
+                  ]),
+                  TextField(
+                      controller: _custom,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                          labelText: 'Custom (1–9 words)'),
+                      onChanged: (v) {
+                        final n = int.tryParse(v);
+                        if (n != null && n >= 1 && n <= 9)
+                          setState(() => _words = n);
+                      }),
+                ]),
+          1 => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              TextField(
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search_rounded),
+                  hintText: 'Search templates',
+                  isDense: true,
+                ),
+                onChanged: (value) => setState(() => _templateQuery = value),
+              ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, children: [
+                for (final option in [
+                  ('all', 'All templates'),
+                  ('animated', 'Animated'),
+                  ('static', 'Static'),
+                ])
+                  ChoiceChip(
+                    label: Text(option.$2),
+                    selected: _templateType == option.$1,
+                    onSelected: (_) =>
+                        setState(() => _templateType = option.$1),
+                  ),
+              ]),
+              const SizedBox(height: 6),
+              Expanded(
+                child: LayoutBuilder(builder: (context, constraints) {
+                  final columns = constraints.maxWidth >= 440 ? 3 : 2;
+                  final width =
+                      (constraints.maxWidth - (columns - 1) * 10) / columns;
+                  final templates = kCaptionPresets.where((preset) {
+                    final query = _templateQuery.trim().toLowerCase();
+                    final matchesQuery = query.isEmpty ||
+                        preset.label.toLowerCase().contains(query) ||
+                        preset.description.toLowerCase().contains(query) ||
+                        preset.motion.toLowerCase().contains(query);
+                    final animated = preset.motion != 'none';
+                    final matchesType = _templateType == 'all' ||
+                        (_templateType == 'animated' && animated) ||
+                        (_templateType == 'static' && !animated);
+                    return matchesQuery && matchesType;
+                  }).toList();
+                  if (templates.isEmpty) {
+                    return const Center(child: Text('No templates found'));
+                  }
+                  return GridView.builder(
+                    itemCount: templates.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                      mainAxisExtent: 171,
+                    ),
+                    itemBuilder: (context, index) {
+                      final preset = templates[index];
+                      return CaptionStyleCard(
+                        preset: preset,
+                        selected: _presetId == preset.id,
+                        width: width,
+                        onTap: () => setState(() {
+                          _presetId = preset.id;
+                          _animation = preset.motion != 'none';
+                        }),
+                      );
+                    },
+                  );
+                }),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Animate captions'),
+                value: _animation,
+                onChanged: (value) => setState(() => _animation = value),
+              ),
+            ]),
+          _ => DropdownButtonFormField<String>(
+              value: _ratio,
+              decoration: const InputDecoration(labelText: 'Video ratio'),
+              items: [
+                for (final entry in kVideoFormatLabels.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value))
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _ratio = v);
+              }),
+        },
+      ),
+      actions: [
+        if (_step > 0)
+          TextButton(
+            onPressed: () => setState(() => _step--),
+            child: const Text('Back'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(
+            context,
+            const _CaptionStartupSettings(2, true, 'original', 'classic',
+                cancelled: true),
+          ),
+          child: const Text('Cancel upload'),
+        ),
+        FilledButton(
+            onPressed: _next,
+            child: Text(_step == 2 ? 'Apply settings' : 'Next'))
+      ],
+    );
+  }
+}
+
+class _CaptionGenerationDialog extends ConsumerWidget {
+  const _CaptionGenerationDialog({required this.jobId});
+  final String jobId;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final job = ref.watch(jobStatusStreamProvider(jobId)).valueOrNull;
+    if (job?.isTerminal == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && Navigator.of(context).canPop())
+          Navigator.of(context).pop();
+      });
+    }
+    final percent = job?.progress.clamp(0, 100) ?? 0;
+    return AlertDialog(
+      content: SizedBox(
+          width: 340,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 18),
+            Text(job == null
+                ? 'Preparing captions…'
+                : 'Generating captions: ${job.stage.replaceAll('_', ' ')}'),
+            const SizedBox(height: 12),
+            LinearProgressIndicator(value: percent == 0 ? null : percent / 100),
+            const SizedBox(height: 6),
+            Text('$percent% complete'),
+          ])),
     );
   }
 }

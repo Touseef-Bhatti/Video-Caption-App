@@ -48,7 +48,7 @@ async def get_video_preview_url(project_id: str, user_id: str = Depends(get_curr
 
 
 @router.post("/upload", response_model=VideoUploadResponse, status_code=201)
-@limiter.limit(f"{settings.rate_limit_upload_per_hour}/hour")
+@limiter.limit(f"{settings.rate_limit_upload_per_minute}/minute")
 async def upload_video(
     request: Request,
     file: UploadFile = File(...),

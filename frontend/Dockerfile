@@ -5,9 +5,10 @@ COPY frontend/pubspec.yaml frontend/pubspec.lock ./
 RUN flutter pub get
 COPY frontend/ ./
 
-ARG API_BASE_URL=http://localhost:9001
+ARG API_BASE_URL=
 RUN flutter build web --release \
     --dart-define=API_BASE_URL=${API_BASE_URL} \
+    --base-href=/workspace/ \
     --no-web-resources-cdn \
     --pwa-strategy=none
 

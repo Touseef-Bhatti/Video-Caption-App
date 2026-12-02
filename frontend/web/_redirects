@@ -1,1 +1,8 @@
-/* /index.html 200
+/ /site/index.html 200
+/about /site/about.html 200
+/contact /site/contact.html 200
+/login /site/login.html 200
+/register /site/register.html 200
+/profile /site/profile.html 200
+/workspace /index.html 200
+/workspace/* /index.html 200

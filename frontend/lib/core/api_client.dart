@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api_exception.dart';
+import 'cookie_adapter.dart';
 import 'storage/token_storage.dart';
 
 /// The backend base URL. Passed at build/run time:
@@ -31,6 +32,7 @@ class ApiClient {
           receiveTimeout: const Duration(minutes: 10),
           sendTimeout: const Duration(minutes: 10),
         )) {
+    enableCookieSessions(dio);
     dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
         final token = await _tokenStorage.readToken();
@@ -56,7 +58,8 @@ class ApiClient {
   /// to the login screen, without this class depending on go_router.
   void Function()? onUnauthorized;
 
-  Future<Map<String, dynamic>> get(String path, {Map<String, dynamic>? query}) async {
+  Future<Map<String, dynamic>> get(String path,
+      {Map<String, dynamic>? query}) async {
     try {
       final res = await dio.get(path, queryParameters: query);
       return _asMap(res.data);
@@ -65,7 +68,8 @@ class ApiClient {
     }
   }
 
-  Future<List<dynamic>> getList(String path, {Map<String, dynamic>? query}) async {
+  Future<List<dynamic>> getList(String path,
+      {Map<String, dynamic>? query}) async {
     try {
       final res = await dio.get(path, queryParameters: query);
       return res.data is List ? res.data as List<dynamic> : <dynamic>[];
@@ -115,7 +119,8 @@ class ApiClient {
     } else if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.sendTimeout ||
         e.type == DioExceptionType.receiveTimeout) {
-      message = 'The request timed out. Please check your connection and try again.';
+      message =
+          'The request timed out. Please check your connection and try again.';
     } else if (e.type == DioExceptionType.connectionError) {
       message = "Couldn't reach the server. Please check your connection.";
     } else {

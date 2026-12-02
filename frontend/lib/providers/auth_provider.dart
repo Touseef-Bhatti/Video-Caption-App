@@ -6,7 +6,11 @@ import 'core_providers.dart';
 enum AuthStatus { unknown, authenticated, unauthenticated }
 
 class AuthState {
-  const AuthState({this.status = AuthStatus.unknown, this.isLoading = false, this.errorMessage, this.userEmail});
+  const AuthState(
+      {this.status = AuthStatus.unknown,
+      this.isLoading = false,
+      this.errorMessage,
+      this.userEmail});
 
   final AuthStatus status;
   final bool isLoading;
@@ -40,17 +44,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> _restoreSession() async {
     final token = await _ref.read(tokenStorageProvider).readToken();
-    if (token == null) {
-      state = state.copyWith(status: AuthStatus.unauthenticated);
-      return;
-    }
     try {
       final me = await _ref.read(apiClientProvider).get('/api/auth/me');
-      state = state.copyWith(status: AuthStatus.authenticated, userEmail: me['email'] as String?);
+      state = state.copyWith(
+          status: AuthStatus.authenticated, userEmail: me['email'] as String?);
     } on ApiException {
-      // Token is present but no longer valid (expired/revoked) -- fall back
-      // to logged-out rather than looping on a dead token.
-      await _ref.read(tokenStorageProvider).clearToken();
+      if (token != null) {
+        // Token is present but no longer valid (expired/revoked).
+        await _ref.read(tokenStorageProvider).clearToken();
+      }
       state = state.copyWith(status: AuthStatus.unauthenticated);
     }
   }
@@ -58,12 +60,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> login(String email, String password) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final res = await _ref.read(apiClientProvider).post('/api/auth/login', data: {
+      final res =
+          await _ref.read(apiClientProvider).post('/api/auth/login', data: {
         'email': email,
         'password': password,
       });
-      await _ref.read(tokenStorageProvider).writeToken(res['access_token'] as String);
-      state = state.copyWith(status: AuthStatus.authenticated, isLoading: false, userEmail: email);
+      await _ref
+          .read(tokenStorageProvider)
+          .writeToken(res['access_token'] as String);
+      state = state.copyWith(
+          status: AuthStatus.authenticated, isLoading: false, userEmail: email);
       return true;
     } on ApiException catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.message);
@@ -74,12 +80,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> register(String email, String password) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final res = await _ref.read(apiClientProvider).post('/api/auth/register', data: {
+      final res =
+          await _ref.read(apiClientProvider).post('/api/auth/register', data: {
         'email': email,
         'password': password,
       });
-      await _ref.read(tokenStorageProvider).writeToken(res['access_token'] as String);
-      state = state.copyWith(status: AuthStatus.authenticated, isLoading: false, userEmail: email);
+      await _ref
+          .read(tokenStorageProvider)
+          .writeToken(res['access_token'] as String);
+      state = state.copyWith(
+          status: AuthStatus.authenticated, isLoading: false, userEmail: email);
       return true;
     } on ApiException catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.message);
@@ -89,7 +99,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<bool> forgotPassword(String email) async {
     try {
-      await _ref.read(apiClientProvider).post('/api/auth/forgot-password', data: {'email': email});
+      await _ref
+          .read(apiClientProvider)
+          .post('/api/auth/forgot-password', data: {'email': email});
       return true;
     } on ApiException {
       return false;
@@ -97,6 +109,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> logout() async {
+    try {
+      await _ref.read(apiClientProvider).post('/api/auth/logout', data: {});
+    } on ApiException {
+      // Local logout still completes if the API is temporarily unreachable.
+    }
     await _ref.read(tokenStorageProvider).clearToken();
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
@@ -104,4 +121,5 @@ class AuthNotifier extends StateNotifier<AuthState> {
   void clearError() => state = state.copyWith(clearError: true);
 }
 
-final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) => AuthNotifier(ref));
+final authProvider =
+    StateNotifierProvider<AuthNotifier, AuthState>((ref) => AuthNotifier(ref));

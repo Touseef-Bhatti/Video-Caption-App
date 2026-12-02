@@ -1,7 +1,9 @@
 # Deploy the backend on Modal and the frontend on Cloudflare Pages
 
-Modal hosts FastAPI, transcription workers, video export workers, and scheduled cleanup. Cloudflare Pages hosts the Flutter web frontend. Keep the existing PostgreSQL database
-and Gemini API; private video files and resumable upload chunks live in a Modal
+Modal hosts FastAPI, transcription workers, video export workers, and scheduled
+cleanup. Cloudflare Pages hosts the HTML/CSS/JavaScript public and account pages,
+plus the Flutter editing workspace. Keep the existing PostgreSQL database and
+Gemini API; private video files and resumable upload chunks live in a Modal
 Volume. Local Docker Compose runs
 FastAPI, Celery workers, Redis, and Celery Beat together for a repeatable local
 baseline.
@@ -19,11 +21,14 @@ Set the Pages project root to `/` and use these build settings:
 |---|---|
 | Build command | `bash scripts/build_cloudflare_pages.sh` |
 | Build output directory | `frontend/build/web` |
-| Environment variable | `API_BASE_URL=https://touseef12345bhatti--video-caption-app-web-ap-south.ap-south.modal.run` |
+| Pages runtime variable | `BACKEND_ORIGIN=https://touseef12345bhatti--video-caption-app-web-ap-south.ap-south.modal.run` |
 
-The build script installs Flutter in the Pages build environment, then builds
-the web app with `API_BASE_URL` compiled in. After changing the Pages variable,
-trigger a new deployment. The Modal API allows the Pages origin through CORS.
+The Pages build creates the HTML/CSS/JavaScript public and account pages and
+builds the Flutter editing workspace under `/workspace/`. The Pages Worker
+proxies `/api/*` to `BACKEND_ORIGIN`, keeping browser API requests same-origin
+so the HttpOnly session cookie works. Set `BACKEND_ORIGIN` as a Pages Worker
+runtime variable under Settings > Variables and Secrets, then deploy. Keep the Pages origin in Modal's
+`CORS_ALLOWED_ORIGINS`/`FRONTEND_URL` configuration.
 
 ## Deploy from PowerShell
 
@@ -40,10 +45,10 @@ Finish Modal's browser login before running the deployment script. GPU use
 requires a valid payment method in Modal. The script uploads `backend/.env`
 to the private `caption-app-config` Modal Secret, runs existing Alembic
 migrations once, and deploys `modal_app.py`. It prints the public web URL.
-The Modal endpoint serves `/api/*`; Cloudflare Pages serves the Flutter app.
-The default Pages origin is allowed by CORS. For a different frontend domain,
-set `FRONTEND_URL` in the Modal secret and redeploy. Build native mobile apps
-with `--dart-define=API_BASE_URL=<the Modal web URL>`.
+The Modal endpoint serves `/api/*`; Cloudflare Pages serves the public pages
+and Flutter workspace. For a different frontend domain, set `FRONTEND_URL` in
+the Modal secret and redeploy. Build native mobile apps with
+`--dart-define=API_BASE_URL=<the Modal web URL>`.
 
 Ensure `backend/.env` contains reachable production values for `DATABASE_URL`,
 `JWT_SECRET`, `GEMINI_API_KEY`, `GEMINI_MODEL`, and `STORAGE_*`. A localhost
@@ -140,7 +145,7 @@ processing and render workers compute in Mumbai but use Modal's default input
 route: `.spawn()` is not supported for workers routed through `ap-south`. They
 use the `-worker` function suffix so their routing can differ from the API and
 existing `-ap-south` functions. Modal does not allow changing a function's
-routing region after deployment. The Cloudflare Pages `API_BASE_URL` above
+routing region after deployment. The Cloudflare Pages `BACKEND_ORIGIN` above
 continues to point to the Mumbai API.
 
 Modal currently stores durable Volume data in US object storage, even when the

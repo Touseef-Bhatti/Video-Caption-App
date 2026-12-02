@@ -3,7 +3,7 @@ import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +20,19 @@ logger = logging.getLogger("auth")
 settings = get_settings()
 
 RESET_TOKEN_TTL = timedelta(minutes=30)
+SESSION_COOKIE_NAME = "caption_session"
+
+
+def _set_session_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=settings.environment != "development",
+        samesite="lax",
+        path="/",
+        max_age=settings.jwt_expire_minutes * 60,
+    )
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -40,9 +53,7 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-@router.post("/register", response_model=TokenResponse, status_code=201)
-@limiter.limit(f"{settings.rate_limit_login_per_minute}/minute")
-async def register(request: Request, payload: RegisterRequest, db: AsyncSession = Depends(get_db)):
+async def _register_user(payload: RegisterRequest, db: AsyncSession) -> str:
     existing = await db.scalar(select(User).where(User.email == payload.email))
     if existing:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
@@ -50,16 +61,52 @@ async def register(request: Request, payload: RegisterRequest, db: AsyncSession 
     db.add(user)
     await db.commit()
     await db.refresh(user)
-    return TokenResponse(access_token=create_access_token(user.id))
+    return create_access_token(user.id)
+
+
+async def _login_user(payload: LoginRequest, db: AsyncSession) -> str:
+    user = await db.scalar(select(User).where(User.email == payload.email))
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Incorrect email or password.")
+    return create_access_token(user.id)
+
+
+@router.post("/register", response_model=TokenResponse, status_code=201)
+@limiter.limit(f"{settings.rate_limit_login_per_minute}/minute")
+async def register(request: Request, response: Response, payload: RegisterRequest, db: AsyncSession = Depends(get_db)):
+    return TokenResponse(access_token=await _register_user(payload, db))
 
 
 @router.post("/login", response_model=TokenResponse)
 @limiter.limit(f"{settings.rate_limit_login_per_minute}/minute")
-async def login(request: Request, payload: LoginRequest, db: AsyncSession = Depends(get_db)):
-    user = await db.scalar(select(User).where(User.email == payload.email))
-    if not user or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Incorrect email or password.")
-    return TokenResponse(access_token=create_access_token(user.id))
+async def login(request: Request, response: Response, payload: LoginRequest, db: AsyncSession = Depends(get_db)):
+    return TokenResponse(access_token=await _login_user(payload, db))
+
+
+@router.post("/session/register", status_code=201)
+@limiter.limit(f"{settings.rate_limit_login_per_minute}/minute")
+async def session_register(request: Request, response: Response, payload: RegisterRequest, db: AsyncSession = Depends(get_db)):
+    _set_session_cookie(response, await _register_user(payload, db))
+    return {"detail": "Account created."}
+
+
+@router.post("/session/login")
+@limiter.limit(f"{settings.rate_limit_login_per_minute}/minute")
+async def session_login(request: Request, response: Response, payload: LoginRequest, db: AsyncSession = Depends(get_db)):
+    _set_session_cookie(response, await _login_user(payload, db))
+    return {"detail": "Signed in."}
+
+
+@router.post("/logout")
+async def logout(response: Response):
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=settings.environment != "development",
+        samesite="lax",
+    )
+    return {"detail": "Logged out."}
 
 
 @router.get("/me")

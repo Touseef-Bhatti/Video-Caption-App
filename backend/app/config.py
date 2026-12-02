@@ -95,7 +95,7 @@ class Settings(BaseSettings):
     temp_file_retention_minutes: int = 60
     cleanup_interval_minutes: int = 15
 
-    rate_limit_upload_per_hour: int = 10
+    rate_limit_upload_per_minute: int = 10
     rate_limit_login_per_minute: int = 5
 
     @property

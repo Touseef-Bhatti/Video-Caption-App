@@ -66,7 +66,7 @@ async def _get_owned_session(upload_id: str, user_id: str, db: AsyncSession) -> 
 
 
 @router.post("/init", response_model=InitUploadResponse, status_code=201)
-@limiter.limit(f"{settings.rate_limit_upload_per_hour}/hour")
+@limiter.limit(f"{settings.rate_limit_upload_per_minute}/minute")
 async def init_upload(request: Request, payload: InitUploadRequest, user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)):
     if payload.content_type not in settings.allowed_mime_list:
         raise HTTPException(status_code=415, detail="Unsupported video format. Please upload MP4, MOV, MKV, or WEBM.")
