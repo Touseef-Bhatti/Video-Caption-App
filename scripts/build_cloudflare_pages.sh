@@ -12,4 +12,4 @@ fi
 flutter --version
 cd frontend
 flutter pub get
-flutter build web --release --base-href=/workspace/
+flutter build web --release --base-href=/

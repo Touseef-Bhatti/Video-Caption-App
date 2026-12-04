@@ -10,25 +10,16 @@ export default {
       backend.search = url.search;
       return fetch(new Request(backend, request));
     }
-    if (url.pathname === '/index.html') {
-      return Response.redirect(new URL('/workspace/', request.url), 302);
+    if (url.pathname === '/workspace' || url.pathname.startsWith('/workspace/')) {
+      const appPath = url.pathname.slice('/workspace'.length) || '/';
+      return Response.redirect(new URL(`${appPath}${url.search}`, request.url), 301);
     }
-    const pages = {
-      '/': '/site/index.html',
-      '/about': '/site/about.html',
-      '/contact': '/site/contact.html',
-      '/login': '/site/login.html',
-      '/register': '/site/register.html',
-      '/profile': '/site/profile.html',
-    };
+
+    // Flutter routes are client-side paths. Serve the bootstrap document for
+    // extensionless routes, while keeping missing files as real 404s.
     const assetUrl = new URL(request.url);
-    if (pages[url.pathname]) {
-      assetUrl.pathname = pages[url.pathname];
-    } else if (url.pathname === '/workspace' || url.pathname === '/workspace/') {
-      assetUrl.pathname = '/index.html';
-    } else if (url.pathname.startsWith('/workspace/')) {
-      assetUrl.pathname = url.pathname.slice('/workspace'.length) || '/';
-    }
+    const lastSegment = url.pathname.split('/').pop() || '';
+    if (!lastSegment.includes('.')) assetUrl.pathname = '/index.html';
     return env.ASSETS.fetch(new Request(assetUrl, request));
   },
 };

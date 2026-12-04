@@ -8,7 +8,7 @@ COPY frontend/ ./
 ARG API_BASE_URL=
 RUN flutter build web --release \
     --dart-define=API_BASE_URL=${API_BASE_URL} \
-    --base-href=/workspace/ \
+    --base-href=/ \
     --no-web-resources-cdn \
     --pwa-strategy=none
 

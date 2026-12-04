@@ -2650,7 +2650,7 @@ class _ControlsPane extends ConsumerWidget {
       length: 2,
       child: Column(
         children: [
-          if (!bottomTabs) const _EditorToolTabs(),
+          const _EditorToolTabs(),
           Expanded(
             child: TabBarView(
               children: [
@@ -2658,6 +2658,37 @@ class _ControlsPane extends ConsumerWidget {
                 ListView(
                   padding: const EdgeInsets.all(AppSpacing.md),
                   children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 3, 2, 12),
+                      child: Row(children: [
+                        const Expanded(
+                            child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Caption appearance',
+                                style: TextStyle(
+                                    color: Color(0xFF292533),
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800)),
+                            SizedBox(height: 3),
+                            Text('Fine-tune how subtitles look and move',
+                                style: TextStyle(
+                                    color: Color(0xFF948CA0), fontSize: 11)),
+                          ],
+                        )),
+                        Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                                color: const Color(0xFFF3EAFF),
+                                borderRadius: BorderRadius.circular(20)),
+                            child: const Text('Global',
+                                style: TextStyle(
+                                    color: Color(0xFF7C3AED),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700))),
+                      ]),
+                    ),
                     if (currentLine != null) ...[
                       Card(
                         child: Padding(
@@ -2726,237 +2757,269 @@ class _ControlsPane extends ConsumerWidget {
                           : notifier.setPreset(presetId),
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    _EditorSectionHeading(
+                    _InspectorAccordion(
+                      title: 'Colors & Appearance',
                       icon: Icons.palette_outlined,
-                      title: 'Colors',
-                      subtitle: 'Tune text, emphasis, and panel colors.',
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: AppSpacing.lg,
+                              runSpacing: AppSpacing.md,
+                              children: [
+                                ColorField(
+                                    label: 'Text',
+                                    value: o.primaryColor ??
+                                        colorToHex(
+                                            selectedPreset.primaryPreview),
+                                    onChanged: (v) =>
+                                        notifier.setStyleOverrides(
+                                            o.copyWith(primaryColor: v))),
+                                ColorField(
+                                    label: 'Highlight words',
+                                    value: o.highlightColor ??
+                                        colorToHex(
+                                            selectedPreset.highlightPreview),
+                                    onChanged: (v) =>
+                                        notifier.setStyleOverrides(
+                                            o.copyWith(highlightColor: v))),
+                                ColorField(
+                                    label: 'Emphasis words',
+                                    value: o.emphasisColor ??
+                                        colorToHex(
+                                            selectedPreset.emphasisPreview),
+                                    onChanged: (v) =>
+                                        notifier.setStyleOverrides(
+                                            o.copyWith(emphasisColor: v))),
+                                ColorField(
+                                    label: 'Background',
+                                    value: o.backgroundColor ??
+                                        colorToHex(
+                                            selectedPreset.backgroundPreview),
+                                    onChanged: (v) =>
+                                        notifier.setStyleOverrides(
+                                            o.copyWith(backgroundColor: v))),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text('Background opacity',
+                                style: theme.textTheme.titleSmall),
+                            Slider(
+                              min: 0,
+                              max: 1,
+                              divisions: 20,
+                              value: (o.backgroundOpacity ?? 0.75)
+                                  .clamp(0.0, 1.0)
+                                  .toDouble(),
+                              label:
+                                  '${((o.backgroundOpacity ?? 0.75) * 100).round()}%',
+                              onChanged: (v) => notifier.setStyleOverrides(
+                                  o.copyWith(backgroundOpacity: v)),
+                            ),
+                          ]),
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Wrap(
-                      spacing: AppSpacing.lg,
-                      runSpacing: AppSpacing.md,
-                      children: [
-                        ColorField(
-                            label: 'Text',
-                            value: o.primaryColor ??
-                                colorToHex(selectedPreset.primaryPreview),
-                            onChanged: (v) => notifier.setStyleOverrides(
-                                o.copyWith(primaryColor: v))),
-                        ColorField(
-                            label: 'Highlight words',
-                            value: o.highlightColor ??
-                                colorToHex(selectedPreset.highlightPreview),
-                            onChanged: (v) => notifier.setStyleOverrides(
-                                o.copyWith(highlightColor: v))),
-                        ColorField(
-                            label: 'Emphasis words',
-                            value: o.emphasisColor ??
-                                colorToHex(selectedPreset.emphasisPreview),
-                            onChanged: (v) => notifier.setStyleOverrides(
-                                o.copyWith(emphasisColor: v))),
-                        ColorField(
-                            label: 'Background',
-                            value: o.backgroundColor ??
-                                colorToHex(selectedPreset.backgroundPreview),
-                            onChanged: (v) => notifier.setStyleOverrides(
-                                o.copyWith(backgroundColor: v))),
-                      ],
+                    const SizedBox(height: 10),
+                    _InspectorAccordion(
+                      title: 'Typography',
+                      icon: Icons.text_fields,
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            DropdownButtonFormField<String>(
+                              value: currentLine?.fontFamily ??
+                                  o.fontFamily ??
+                                  'auto',
+                              decoration: const InputDecoration(
+                                labelText: 'Font family',
+                                helperText:
+                                    'Automatic uses the current caption text, not the spoken-language setting.',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              items: [
+                                DropdownMenuItem(
+                                    value: 'auto',
+                                    child: Text(
+                                        'Automatic · ${captionFontLabel(automaticCaptionFont)}')),
+                                DropdownMenuItem(
+                                    value: 'Caption Sans',
+                                    child: Text('Noto Sans · Clean')),
+                                DropdownMenuItem(
+                                    value: 'Caption Arabic',
+                                    child: Text('Noto Naskh Arabic')),
+                                DropdownMenuItem(
+                                    value: 'Caption Urdu',
+                                    child: Text('Noto Nastaliq Urdu')),
+                                for (final font in const [
+                                  'Roboto',
+                                  'Open Sans',
+                                  'Lato',
+                                  'Montserrat',
+                                  'Poppins',
+                                  'Inter',
+                                ])
+                                  DropdownMenuItem(
+                                      value: font, child: Text(font)),
+                              ],
+                              onChanged: (value) {
+                                if (value == null) return;
+                                if (currentLineIndex >= 0) {
+                                  notifier.updateSegmentStyle(currentLineIndex,
+                                      fontFamily: value);
+                                } else {
+                                  notifier.setStyleOverrides(o.copyWith(
+                                    fontFamily: value == 'auto' ? null : value,
+                                    clearFontFamily: value == 'auto',
+                                  ));
+                                }
+                              },
+                            ),
+                            Text(
+                              'Font for this caption text: ${captionFontLabel(activeCaptionFont)}',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Slider(
+                              min: 16,
+                              max: 120,
+                              divisions: 52,
+                              value: (currentLine?.fontSize ?? o.fontSize ?? 44)
+                                  .clamp(16, 120)
+                                  .toDouble(),
+                              label:
+                                  '${currentLine?.fontSize ?? o.fontSize ?? 44}',
+                              onChanged: (v) => currentLineIndex >= 0
+                                  ? notifier.updateSegmentStyle(
+                                      currentLineIndex,
+                                      fontSize: v.round())
+                                  : notifier.setStyleOverrides(
+                                      o.copyWith(fontSize: v.round())),
+                            ),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Bold'),
+                              value: o.bold ?? selectedPreset.bold,
+                              onChanged: (v) => notifier
+                                  .setStyleOverrides(o.copyWith(bold: v)),
+                            ),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Italic'),
+                              value: o.italic ?? true,
+                              onChanged: (v) => notifier
+                                  .setStyleOverrides(o.copyWith(italic: v)),
+                            ),
+                            Text('Letter spacing',
+                                style: theme.textTheme.titleSmall),
+                            Slider(
+                              min: -1,
+                              max: 4,
+                              divisions: 50,
+                              value: (o.letterSpacing ?? 0)
+                                  .clamp(-1.0, 4.0)
+                                  .toDouble(),
+                              label: (o.letterSpacing ?? 0).toStringAsFixed(1),
+                              onChanged: (v) => notifier.setStyleOverrides(
+                                  o.copyWith(letterSpacing: v)),
+                            ),
+                          ]),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text('Background opacity',
-                        style: theme.textTheme.titleSmall),
-                    Slider(
-                      min: 0,
-                      max: 1,
-                      divisions: 20,
-                      value: (o.backgroundOpacity ?? 0.75)
-                          .clamp(0.0, 1.0)
-                          .toDouble(),
-                      label:
-                          '${((o.backgroundOpacity ?? 0.75) * 100).round()}%',
-                      onChanged: (v) => notifier
-                          .setStyleOverrides(o.copyWith(backgroundOpacity: v)),
+                    const SizedBox(height: 10),
+                    _InspectorAccordion(
+                      title: 'Motion & Transform',
+                      icon: Icons.animation_outlined,
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Motion animations'),
+                              value:
+                                  currentLine?.motionEnabled ?? o.motionEnabled,
+                              onChanged: (v) => currentLineIndex >= 0
+                                  ? notifier.updateSegmentStyle(
+                                      currentLineIndex,
+                                      motionEnabled: v)
+                                  : notifier.setStyleOverrides(
+                                      o.copyWith(motionEnabled: v)),
+                            ),
+                            if (selectedPreset.id == 'liquid_glass')
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('Liquid glass effect'),
+                                value: o.liquidGlassEnabled,
+                                onChanged: (v) => notifier.setStyleOverrides(
+                                    o.copyWith(liquidGlassEnabled: v)),
+                              ),
+                            Text('Caption scale',
+                                style: theme.textTheme.titleSmall),
+                            Slider(
+                              min: 0.5,
+                              max: 2,
+                              divisions: 30,
+                              value: (currentLine?.scale ?? o.scale)
+                                  .clamp(0.5, 2)
+                                  .toDouble(),
+                              label:
+                                  '${((currentLine?.scale ?? o.scale) * 100).round()}%',
+                              onChanged: (v) =>
+                                  updateCurrentLineTransform(scale: v),
+                            ),
+                            Text('Rotation', style: theme.textTheme.titleSmall),
+                            Slider(
+                              min: -30,
+                              max: 30,
+                              divisions: 60,
+                              value: (currentLine?.rotationDegrees ??
+                                      o.rotationDegrees)
+                                  .clamp(-30, 30)
+                                  .toDouble(),
+                              label:
+                                  '${(currentLine?.rotationDegrees ?? o.rotationDegrees).round()}°',
+                              onChanged: (v) =>
+                                  updateCurrentLineTransform(rotation: v),
+                            ),
+                          ]),
                     ),
-                    _EditorSectionHeading(
-                      icon: Icons.open_with,
-                      title: 'Typography and placement',
-                      subtitle:
-                          'Drag the dotted caption box in the preview to place it. Pinch to scale.',
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    DropdownButtonFormField<String>(
-                      value: currentLine?.fontFamily ?? o.fontFamily ?? 'auto',
-                      decoration: const InputDecoration(
-                        labelText: 'Font family',
-                        helperText:
-                            'Automatic uses the current caption text, not the spoken-language setting.',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      items: [
-                        DropdownMenuItem(
-                            value: 'auto',
-                            child: Text(
-                                'Automatic · ${captionFontLabel(automaticCaptionFont)}')),
-                        DropdownMenuItem(
-                            value: 'Caption Sans',
-                            child: Text('Noto Sans · Clean')),
-                        DropdownMenuItem(
-                            value: 'Caption Arabic',
-                            child: Text('Noto Naskh Arabic')),
-                        DropdownMenuItem(
-                            value: 'Caption Urdu',
-                            child: Text('Noto Nastaliq Urdu')),
-                        for (final font in const [
-                          'Roboto',
-                          'Open Sans',
-                          'Lato',
-                          'Montserrat',
-                          'Poppins',
-                          'Inter',
-                        ])
-                          DropdownMenuItem(value: font, child: Text(font)),
-                      ],
-                      onChanged: (value) {
-                        if (value == null) return;
+                    const SizedBox(height: 10),
+                    _PlacementInspector(
+                      x: currentLine?.positionX ?? o.positionX ?? 0.5,
+                      y: effectiveY,
+                      selectedPosition: currentLineIndex >= 0
+                          ? selectedPosition
+                          : (o.position ?? _presetPosition(state.stylePreset)),
+                      onPreset: (position) {
+                        final y = _positionY(position);
                         if (currentLineIndex >= 0) {
-                          notifier.updateSegmentStyle(currentLineIndex,
-                              fontFamily: value);
-                        } else {
-                          notifier.setStyleOverrides(o.copyWith(
-                            fontFamily: value == 'auto' ? null : value,
-                            clearFontFamily: value == 'auto',
-                          ));
-                        }
-                      },
-                    ),
-                    Text(
-                      'Font for this caption text: ${captionFontLabel(activeCaptionFont)}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Slider(
-                      min: 16,
-                      max: 120,
-                      divisions: 52,
-                      value: (currentLine?.fontSize ?? o.fontSize ?? 44)
-                          .clamp(16, 120)
-                          .toDouble(),
-                      label: '${currentLine?.fontSize ?? o.fontSize ?? 44}',
-                      onChanged: (v) => currentLineIndex >= 0
-                          ? notifier.updateSegmentStyle(currentLineIndex,
-                              fontSize: v.round())
-                          : notifier.setStyleOverrides(
-                              o.copyWith(fontSize: v.round())),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Bold'),
-                      value: o.bold ?? selectedPreset.bold,
-                      onChanged: (v) =>
-                          notifier.setStyleOverrides(o.copyWith(bold: v)),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Italic'),
-                      value: o.italic ?? true,
-                      onChanged: (v) =>
-                          notifier.setStyleOverrides(o.copyWith(italic: v)),
-                    ),
-                    Text('Letter spacing', style: theme.textTheme.titleSmall),
-                    Slider(
-                      min: -1,
-                      max: 4,
-                      divisions: 50,
-                      value: (o.letterSpacing ?? 0).clamp(-1.0, 4.0).toDouble(),
-                      label: (o.letterSpacing ?? 0).toStringAsFixed(1),
-                      onChanged: (v) => notifier
-                          .setStyleOverrides(o.copyWith(letterSpacing: v)),
-                    ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Motion animations'),
-                      value: currentLine?.motionEnabled ?? o.motionEnabled,
-                      onChanged: (v) => currentLineIndex >= 0
-                          ? notifier.updateSegmentStyle(currentLineIndex,
-                              motionEnabled: v)
-                          : notifier
-                              .setStyleOverrides(o.copyWith(motionEnabled: v)),
-                    ),
-                    if (selectedPreset.id == 'liquid_glass')
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Liquid glass effect'),
-                        value: o.liquidGlassEnabled,
-                        onChanged: (v) => notifier.setStyleOverrides(
-                            o.copyWith(liquidGlassEnabled: v)),
-                      ),
-                    Text('Caption scale', style: theme.textTheme.titleSmall),
-                    Slider(
-                      min: 0.5,
-                      max: 2,
-                      divisions: 30,
-                      value: (currentLine?.scale ?? o.scale)
-                          .clamp(0.5, 2)
-                          .toDouble(),
-                      label:
-                          '${((currentLine?.scale ?? o.scale) * 100).round()}%',
-                      onChanged: (v) => updateCurrentLineTransform(scale: v),
-                    ),
-                    Text('Rotation', style: theme.textTheme.titleSmall),
-                    Slider(
-                      min: -30,
-                      max: 30,
-                      divisions: 60,
-                      value: (currentLine?.rotationDegrees ?? o.rotationDegrees)
-                          .clamp(-30, 30)
-                          .toDouble(),
-                      label:
-                          '${(currentLine?.rotationDegrees ?? o.rotationDegrees).round()}°',
-                      onChanged: (v) => updateCurrentLineTransform(rotation: v),
-                    ),
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(value: 'top', label: Text('Top')),
-                        ButtonSegment(value: 'center', label: Text('Middle')),
-                        ButtonSegment(value: 'bottom', label: Text('Bottom')),
-                      ],
-                      selected: {
-                        currentLineIndex >= 0
-                            ? selectedPosition
-                            : o.position ?? _presetPosition(state.stylePreset)
-                      },
-                      onSelectionChanged: (s) {
-                        final position = s.first;
-                        if (currentLineIndex >= 0) {
-                          updateCurrentLineTransform(
-                              x: 0.5, y: _positionY(position));
+                          updateCurrentLineTransform(x: 0.5, y: y);
                         } else {
                           notifier.setStyleOverrides(o.copyWith(
                             position: position,
                             positionX: 0.5,
-                            positionY: _positionY(position),
+                            positionY: y,
                           ));
                         }
                       },
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Row(
-                      children: [
-                        const Icon(Icons.open_with, size: 18),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'Drag to position. Pinch to scale and twist to rotate the caption.',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ),
-                        Text(
-                          '${((o.positionX ?? 0.5) * 100).round()}%, '
-                          '${((o.positionY ?? _positionY(o.position ?? _presetPosition(state.stylePreset))) * 100).round()}%',
-                          style: theme.textTheme.labelSmall,
-                        ),
-                      ],
+                      onHorizontalChanged: (x) {
+                        if (currentLineIndex >= 0) {
+                          updateCurrentLineTransform(x: x);
+                        } else {
+                          notifier.setStyleOverrides(o.copyWith(
+                            positionX: x,
+                            clearPosition: true,
+                          ));
+                        }
+                      },
+                      onVerticalChanged: (y) {
+                        if (currentLineIndex >= 0) {
+                          updateCurrentLineTransform(y: y);
+                        } else {
+                          notifier.setStyleOverrides(o.copyWith(
+                            positionY: y,
+                            clearPosition: true,
+                          ));
+                        }
+                      },
                     ),
                     const SizedBox(height: AppSpacing.md),
                     TextButton(
@@ -2981,129 +3044,176 @@ class _ControlsPane extends ConsumerWidget {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _CaptionLanguageControl(
-                            transcript: state.transcript!,
-                            notifier: notifier,
-                            isTranslating: state.isTranslating,
-                            isChangingScript: state.isChangingScript,
-                            onRequestTranslation: onRequestTranslation,
-                            onTranslateTo: onTranslateTo,
-                            fontFamily: activeCaptionFont,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          DropdownButtonFormField<String>(
-                            value: detectedCaptionScript(
-                              sourceTrack,
-                              fallback: state.transcript!.captionScript,
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(2, 4, 2, 12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Caption editor',
+                                    style: TextStyle(
+                                        color: Color(0xFF292533),
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800)),
+                                SizedBox(height: 5),
+                                Text(
+                                    'Manage languages, tracks, and subtitle timing.',
+                                    style: TextStyle(
+                                        color: Color(0xFF948CA0),
+                                        fontSize: 12)),
+                              ],
                             ),
-                            decoration: InputDecoration(
-                              labelText: state.isChangingScript
-                                  ? 'Changing caption text script…'
-                                  : 'Caption text script',
-                              prefixIcon: const Icon(Icons.text_fields),
-                              border: const OutlineInputBorder(),
-                            ),
-                            items: [
-                              const DropdownMenuItem(
-                                value: 'roman',
-                                child: Text('Roman / Latin letters'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'native',
-                                child: Text(
-                                    'Native script (${state.transcript!.sourceTrack?.language ?? state.transcript!.language})'),
-                              ),
-                            ],
-                            onChanged: state.isTranslating ||
-                                    state.isChangingScript
-                                ? null
-                                : (script) {
-                                    if (script != null) {
-                                      onChangeCaptionScript(notifier, script);
-                                    }
-                                  },
                           ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            'Changes how the original spoken words are written; it does not translate them. Translations remain separate tracks.',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text('Caption track',
-                              style: theme.textTheme.titleSmall),
-                          const SizedBox(height: AppSpacing.xs),
-                          Wrap(
-                            spacing: AppSpacing.xs,
-                            runSpacing: AppSpacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              ChoiceChip(
-                                avatar: const Icon(
-                                    Icons.record_voice_over_outlined,
-                                    size: 18),
-                                label: const Text('Caption text'),
-                                selected:
-                                    state.transcript!.activeTrack == 'source',
-                                onSelected: state.isTranslating ||
-                                        state.isChangingScript
-                                    ? null
-                                    : (_) =>
-                                        notifier.selectCaptionTrack('source'),
-                              ),
-                              for (final translation
-                                  in state.transcript!.translationTracks)
-                                ChoiceChip(
-                                  avatar: const Icon(Icons.translate, size: 18),
-                                  label: Text(translation.language),
-                                  selected: state.transcript!.activeTrack ==
-                                          'translation' &&
-                                      state.transcript!.language
-                                              .toLowerCase() ==
-                                          translation.language.toLowerCase(),
-                                  onSelected: state.isTranslating ||
+                          _InspectorAccordion(
+                            title: 'Language & script',
+                            icon: Icons.language_outlined,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _CaptionLanguageControl(
+                                  transcript: state.transcript!,
+                                  notifier: notifier,
+                                  isTranslating: state.isTranslating,
+                                  isChangingScript: state.isChangingScript,
+                                  onRequestTranslation: onRequestTranslation,
+                                  onTranslateTo: onTranslateTo,
+                                  fontFamily: activeCaptionFont,
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                DropdownButtonFormField<String>(
+                                  value: detectedCaptionScript(
+                                    sourceTrack,
+                                    fallback: state.transcript!.captionScript,
+                                  ),
+                                  decoration: InputDecoration(
+                                    labelText: state.isChangingScript
+                                        ? 'Changing caption text script…'
+                                        : 'Caption text script',
+                                    prefixIcon: const Icon(Icons.text_fields),
+                                    border: const OutlineInputBorder(),
+                                  ),
+                                  items: [
+                                    const DropdownMenuItem(
+                                      value: 'roman',
+                                      child: Text('Roman / Latin letters'),
+                                    ),
+                                    DropdownMenuItem(
+                                      value: 'native',
+                                      child: Text(
+                                          'Native script (${state.transcript!.sourceTrack?.language ?? state.transcript!.language})'),
+                                    ),
+                                  ],
+                                  onChanged: state.isTranslating ||
                                           state.isChangingScript
                                       ? null
-                                      : (_) => notifier.selectCaptionTrack(
-                                            'translation',
-                                            language: translation.language,
-                                          ),
+                                      : (script) {
+                                          if (script != null) {
+                                            onChangeCaptionScript(
+                                                notifier, script);
+                                          }
+                                        },
                                 ),
-                              ActionChip(
-                                avatar: const Icon(Icons.add, size: 18),
-                                label: const Text('Add translation'),
-                                onPressed: state.isTranslating ||
-                                        state.isChangingScript
-                                    ? null
-                                    : () => onRequestTranslation(
-                                          context,
-                                          state.transcript!,
-                                          notifier,
+                                const SizedBox(height: AppSpacing.xs),
+                                Text(
+                                  'Changes how the original spoken words are written; it does not translate them. Translations remain separate tracks.',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          _InspectorAccordion(
+                            title: 'Caption tracks',
+                            icon: Icons.list_alt_outlined,
+                            trailing: Text(
+                                '${1 + state.transcript!.translationTracks.length}',
+                                style: const TextStyle(
+                                    color: Color(0xFF948CA0),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600)),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Wrap(
+                                    spacing: AppSpacing.xs,
+                                    runSpacing: AppSpacing.xs,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      _CaptionTrackCard(
+                                        title: 'Caption text',
+                                        subtitle:
+                                            'Original speech · ${state.transcript!.language}${detectedCaptionScript(sourceTrack, fallback: state.transcript!.captionScript) == 'roman' ? ' (Roman)' : ''}',
+                                        selected:
+                                            state.transcript!.activeTrack ==
+                                                'source',
+                                        icon: Icons.closed_caption_outlined,
+                                        onTap: state.isTranslating ||
+                                                state.isChangingScript
+                                            ? null
+                                            : () => notifier
+                                                .selectCaptionTrack('source'),
+                                      ),
+                                      for (final translation in state
+                                          .transcript!.translationTracks)
+                                        _CaptionTrackCard(
+                                          title:
+                                              '${translation.language} translation',
+                                          subtitle:
+                                              'Separate translated subtitle track',
+                                          selected: state.transcript!
+                                                      .activeTrack ==
+                                                  'translation' &&
+                                              state.transcript!.language
+                                                      .toLowerCase() ==
+                                                  translation.language
+                                                      .toLowerCase(),
+                                          icon: Icons.translate_outlined,
+                                          onTap: state.isTranslating ||
+                                                  state.isChangingScript
+                                              ? null
+                                              : () =>
+                                                  notifier.selectCaptionTrack(
+                                                      'translation',
+                                                      language:
+                                                          translation.language),
                                         ),
-                              ),
-                            ],
+                                      ActionChip(
+                                        avatar: const Icon(Icons.add, size: 18),
+                                        label: const Text('Add translation'),
+                                        onPressed: state.isTranslating ||
+                                                state.isChangingScript
+                                            ? null
+                                            : () => onRequestTranslation(
+                                                  context,
+                                                  state.transcript!,
+                                                  notifier,
+                                                ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    state.transcript!.activeTrack == 'source'
+                                        ? 'Caption text follows the words spoken in the video. It is shown in the preview; your translation stays separate.'
+                                        : 'Translation is shown in the preview. Download the video to render the latest captions; the original caption text stays separate.',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ]),
                           ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            state.transcript!.activeTrack == 'source'
-                                ? 'Caption text follows the words spoken in the video. It is shown in the preview; your translation stays separate.'
-                                : 'Translation is shown in the preview. Download the video to render the latest captions; the original caption text stays separate.',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Wrap(
-                            spacing: AppSpacing.xs,
-                            children: [
-                              TextButton.icon(
-                                onPressed: state.canUndo ? notifier.undo : null,
-                                icon: const Icon(Icons.undo, size: 18),
-                                label: const Text('Undo'),
-                              ),
-                              TextButton.icon(
-                                onPressed: state.canRedo ? notifier.redo : null,
-                                icon: const Icon(Icons.redo, size: 18),
-                                label: const Text('Redo'),
-                              ),
-                            ],
+                          const SizedBox(height: 10),
+                          _InspectorAccordion(
+                            title: 'Caption segments',
+                            icon: Icons.edit_note_outlined,
+                            trailing: Text(
+                                '${state.transcript!.segments.length} segments',
+                                style: const TextStyle(
+                                    color: Color(0xFF948CA0),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600)),
+                            child: const Text(
+                                'Select a caption below to edit its text, timing, or word emphasis.',
+                                style: TextStyle(
+                                    color: Color(0xFF948CA0), fontSize: 11)),
                           ),
                           Text(
                             'Tap a word to change its emphasis. Double-tap or use its edit icon to change the text; tap a caption line to edit it.',
@@ -3144,15 +3254,42 @@ class _ControlsPane extends ConsumerWidget {
               ],
             ),
           ),
-          if (bottomTabs)
-            Material(
-              color: Colors.white,
-              child: SafeArea(
-                top: false,
-                minimum: const EdgeInsets.only(bottom: 2),
-                child: const _EditorToolTabs(),
-              ),
+          Material(
+            color: Colors.white,
+            child: SafeArea(
+              top: false,
+              minimum: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Row(children: [
+                OutlinedButton.icon(
+                  onPressed: state.canUndo ? notifier.undo : null,
+                  icon: const Icon(Icons.undo, size: 16),
+                  label: const Text('Undo'),
+                ),
+                const SizedBox(width: 7),
+                OutlinedButton.icon(
+                  onPressed: state.canRedo ? notifier.redo : null,
+                  icon: const Icon(Icons.redo, size: 16),
+                  label: const Text('Redo'),
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: state.isSaving
+                      ? null
+                      : () async {
+                          final saved = await notifier.save();
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text(saved
+                                ? 'Caption changes saved'
+                                : (notifier.state.errorMessage ??
+                                    'Could not save caption changes')),
+                          ));
+                        },
+                  child: Text(state.isSaving ? 'Saving…' : 'Save changes'),
+                ),
+              ]),
             ),
+          ),
         ],
       ),
     );
@@ -3164,13 +3301,26 @@ class _EditorToolTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TabBar(
-        indicatorSize: TabBarIndicatorSize.label,
+        indicatorSize: TabBarIndicatorSize.tab,
+        indicatorWeight: 2.5,
         indicatorColor: _editorAccent,
         labelColor: _editorAccent,
         unselectedLabelColor: _editorMuted,
+        labelPadding: EdgeInsets.zero,
+        dividerColor: const Color(0xFFEAE6F0),
         tabs: const [
-          Tab(icon: Icon(Icons.tune_rounded), text: 'Style'),
-          Tab(icon: Icon(Icons.subtitles_rounded), text: 'Captions'),
+          Tab(
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.tune_rounded, size: 17),
+            SizedBox(width: 7),
+            Text('Style'),
+          ])),
+          Tab(
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.subtitles_outlined, size: 17),
+            SizedBox(width: 7),
+            Text('Captions'),
+          ])),
         ],
       );
 }
@@ -3428,14 +3578,14 @@ class _SegmentRow extends StatelessWidget {
         };
 
     return Container(
-      padding: const EdgeInsets.all(8),
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
-        color: selected ? _editorAccentSoft : null,
+        color: selected ? const Color(0xFFFCFAFF) : Colors.white,
         borderRadius: BorderRadius.circular(10),
-        border: selected
-            ? Border.all(
-                color: theme.colorScheme.primary.withValues(alpha: 0.65))
-            : null,
+        border: Border.all(
+            color:
+                selected ? const Color(0xFF9763EA) : const Color(0xFFEAE6F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3446,9 +3596,10 @@ class _SegmentRow extends StatelessWidget {
                 onTap: onSeek,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text('${_t(segment.start)} - ${_t(segment.end)}',
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: theme.colorScheme.primary)),
+                  child: Text('${_t(segment.start)} – ${_t(segment.end)}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF7C3AED),
+                          fontWeight: FontWeight.w700)),
                 ),
               ),
             ],
@@ -3609,6 +3760,308 @@ class _EditorSectionHeading extends StatelessWidget {
   }
 }
 
+class _InspectorAccordion extends StatefulWidget {
+  const _InspectorAccordion(
+      {required this.title,
+      required this.icon,
+      required this.child,
+      this.trailing});
+  final String title;
+  final IconData icon;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  State<_InspectorAccordion> createState() => _InspectorAccordionState();
+}
+
+class _InspectorAccordionState extends State<_InspectorAccordion>
+    with SingleTickerProviderStateMixin {
+  bool _expanded = true;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(bottom: 2),
+        decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: const Color(0xFFEAE6F0)),
+            borderRadius: BorderRadius.circular(11)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          Material(
+              color: const Color(0xFFFAF9FC),
+              child: InkWell(
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 13),
+                    child: Row(children: [
+                      Icon(widget.icon,
+                          color: const Color(0xFF7C3AED), size: 17),
+                      const SizedBox(width: 9),
+                      Expanded(
+                          child: Text(widget.title,
+                              style: const TextStyle(
+                                  color: Color(0xFF292533),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700))),
+                      if (widget.trailing != null) ...[
+                        widget.trailing!,
+                        const SizedBox(width: 8)
+                      ],
+                      Icon(_expanded ? Icons.expand_less : Icons.expand_more,
+                          size: 18, color: const Color(0xFF514B5D)),
+                    ])),
+              )),
+          AnimatedSize(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeInOut,
+              alignment: Alignment.topCenter,
+              child: _expanded
+                  ? Padding(
+                      padding: const EdgeInsets.all(12), child: widget.child)
+                  : const SizedBox(width: double.infinity)),
+        ]),
+      );
+}
+
+class _CaptionTrackCard extends StatelessWidget {
+  const _CaptionTrackCard(
+      {required this.title,
+      required this.subtitle,
+      required this.selected,
+      required this.icon,
+      required this.onTap});
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: Material(
+            color: selected ? const Color(0xFFF7F2FF) : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: selected
+                              ? const Color(0xFF9763EA)
+                              : const Color(0xFFEAE6F0))),
+                  child: Row(children: [
+                    Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                            color: const Color(0xFFF0E8FF),
+                            borderRadius: BorderRadius.circular(9)),
+                        child: Icon(icon,
+                            color: const Color(0xFF7C3AED), size: 19)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text(title,
+                              style: const TextStyle(
+                                  color: Color(0xFF292533),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 3),
+                          Text(subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: Color(0xFF948CA0), fontSize: 10.5))
+                        ])),
+                    if (selected)
+                      const Icon(Icons.check,
+                          color: Color(0xFF7C3AED), size: 18),
+                  ])),
+            )),
+      );
+}
+
+class _PlacementInspector extends StatelessWidget {
+  const _PlacementInspector({
+    required this.x,
+    required this.y,
+    required this.selectedPosition,
+    required this.onPreset,
+    required this.onHorizontalChanged,
+    required this.onVerticalChanged,
+  });
+
+  final double x;
+  final double y;
+  final String selectedPosition;
+  final ValueChanged<String> onPreset;
+  final ValueChanged<double> onHorizontalChanged;
+  final ValueChanged<double> onVerticalChanged;
+
+  static const _accent = Color(0xFF7C3AED);
+  static const _ink = Color(0xFF514B5D);
+
+  @override
+  Widget build(BuildContext context) {
+    final normalizedX = x.clamp(0.0, 1.0).toDouble();
+    final normalizedY = y.clamp(0.0, 1.0).toDouble();
+    final preset = const {'top', 'center', 'bottom'}.contains(selectedPosition)
+        ? selectedPosition
+        : '';
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFEAE6F0)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          color: const Color(0xFFFAF9FC),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(children: [
+            const Icon(Icons.crop_free_outlined, size: 17, color: _accent),
+            const SizedBox(width: 9),
+            const Expanded(
+                child: Text('Placement',
+                    style: TextStyle(
+                        color: Color(0xFF292533),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700))),
+            Icon(Icons.expand_less, size: 18, color: Colors.grey.shade700),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Vertical alignment',
+                style: TextStyle(
+                    color: _ink, fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Row(children: [
+              for (final item in const [
+                ('top', 'Top'),
+                ('center', 'Middle'),
+                ('bottom', 'Bottom')
+              ])
+                Expanded(
+                    child: Padding(
+                  padding: EdgeInsets.only(right: item.$1 == 'bottom' ? 0 : 8),
+                  child: _PlacementPresetButton(
+                    label: item.$2,
+                    selected: preset == item.$1,
+                    onTap: () => onPreset(item.$1),
+                  ),
+                )),
+            ]),
+            const SizedBox(height: 18),
+            _PlacementSlider(
+                label: 'Horizontal position',
+                value: normalizedX,
+                onChanged: onHorizontalChanged),
+            const SizedBox(height: 18),
+            _PlacementSlider(
+                label: 'Vertical position',
+                value: normalizedY,
+                onChanged: onVerticalChanged),
+            const SizedBox(height: 8),
+            const Text(
+                'Position presets adjust the vertical coordinate. Sliders provide fine control.',
+                style: TextStyle(
+                    color: Color(0xFF948CA0), fontSize: 11, height: 1.5)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _PlacementPresetButton extends StatelessWidget {
+  const _PlacementPresetButton(
+      {required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: selected ? const Color(0xFFF3EAFF) : Colors.white,
+        borderRadius: BorderRadius.circular(9),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(9),
+          onTap: onTap,
+          child: Container(
+            height: 46,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                    color: selected
+                        ? const Color(0xFFA979FF)
+                        : const Color(0xFFE3DDED))),
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: selected
+                        ? const Color(0xFF7C3AED)
+                        : const Color(0xFF686174))),
+          ),
+        ),
+      );
+}
+
+class _PlacementSlider extends StatelessWidget {
+  const _PlacementSlider(
+      {required this.label, required this.value, required this.onChanged});
+  final String label;
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Row(children: [
+          Expanded(
+              child: Text(label,
+                  style: const TextStyle(
+                      color: Color(0xFF514B5D),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600))),
+          Text('${(value * 100).round()}%',
+              style: const TextStyle(
+                  color: Color(0xFF7C3AED),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700)),
+        ]),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            activeTrackColor: const Color(0xFF7C3AED),
+            inactiveTrackColor: const Color(0xFFF1F0F2),
+            trackHeight: 5,
+            thumbColor: Colors.white,
+            overlayColor: const Color(0x227C3AED),
+            thumbShape: const RoundSliderThumbShape(
+                enabledThumbRadius: 9, elevation: 1),
+          ),
+          child: Slider(
+              value: value,
+              min: 0,
+              max: 1,
+              divisions: 100,
+              onChanged: onChanged),
+        ),
+      ]);
+}
+
 class _CaptionStartupSettings {
   const _CaptionStartupSettings(
       this.words, this.animation, this.ratio, this.presetId,
@@ -3633,7 +4086,7 @@ class _CaptionStartupWizardState extends State<_CaptionStartupWizard> {
   String _ratio = 'original';
   String _presetId = 'classic';
   String _templateQuery = '';
-  String _templateType = 'all';
+  String _templateCategory = 'all';
   final _custom = TextEditingController();
 
   @override
@@ -3659,7 +4112,7 @@ class _CaptionStartupWizardState extends State<_CaptionStartupWizard> {
       title: Text(title),
       content: SizedBox(
         width: 560,
-        height: _step == 1 ? 490 : null,
+        height: _step == 1 ? 490 : (_step == 2 ? 205 : null),
         child: switch (_step) {
           0 => Column(
                 mainAxisSize: MainAxisSize.min,
@@ -3696,19 +4149,22 @@ class _CaptionStartupWizardState extends State<_CaptionStartupWizard> {
                 onChanged: (value) => setState(() => _templateQuery = value),
               ),
               const SizedBox(height: 8),
-              Wrap(spacing: 8, children: [
-                for (final option in [
-                  ('all', 'All templates'),
-                  ('animated', 'Animated'),
-                  ('static', 'Static'),
-                ])
-                  ChoiceChip(
-                    label: Text(option.$2),
-                    selected: _templateType == option.$1,
-                    onSelected: (_) =>
-                        setState(() => _templateType = option.$1),
-                  ),
-              ]),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  for (final category in kCaptionTemplateCategories.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(category.value),
+                        selected: _templateCategory == category.key,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) =>
+                            setState(() => _templateCategory = category.key),
+                      ),
+                    ),
+                ]),
+              ),
               const SizedBox(height: 6),
               Expanded(
                 child: LayoutBuilder(builder: (context, constraints) {
@@ -3716,16 +4172,11 @@ class _CaptionStartupWizardState extends State<_CaptionStartupWizard> {
                   final width =
                       (constraints.maxWidth - (columns - 1) * 10) / columns;
                   final templates = kCaptionPresets.where((preset) {
-                    final query = _templateQuery.trim().toLowerCase();
-                    final matchesQuery = query.isEmpty ||
-                        preset.label.toLowerCase().contains(query) ||
-                        preset.description.toLowerCase().contains(query) ||
-                        preset.motion.toLowerCase().contains(query);
-                    final animated = preset.motion != 'none';
-                    final matchesType = _templateType == 'all' ||
-                        (_templateType == 'animated' && animated) ||
-                        (_templateType == 'static' && !animated);
-                    return matchesQuery && matchesType;
+                    final matchesQuery =
+                        captionPresetMatchesQuery(preset, _templateQuery);
+                    final matchesCategory = _templateCategory == 'all' ||
+                        preset.category == _templateCategory;
+                    return matchesQuery && matchesCategory;
                   }).toList();
                   if (templates.isEmpty) {
                     return const Center(child: Text('No templates found'));
@@ -3760,16 +4211,26 @@ class _CaptionStartupWizardState extends State<_CaptionStartupWizard> {
                 onChanged: (value) => setState(() => _animation = value),
               ),
             ]),
-          _ => DropdownButtonFormField<String>(
-              value: _ratio,
-              decoration: const InputDecoration(labelText: 'Video ratio'),
-              items: [
-                for (final entry in kVideoFormatLabels.entries)
-                  DropdownMenuItem(value: entry.key, child: Text(entry.value))
-              ],
-              onChanged: (v) {
-                if (v != null) setState(() => _ratio = v);
-              }),
+          _ => LayoutBuilder(builder: (context, constraints) {
+              final columns = constraints.maxWidth >= 440 ? 3 : 2;
+              return GridView.count(
+                crossAxisCount: columns,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                childAspectRatio: 2.35,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (final entry in kVideoFormatLabels.entries)
+                    _VideoRatioCard(
+                      ratio: entry.key,
+                      label: entry.value,
+                      selected: _ratio == entry.key,
+                      onTap: () => setState(() => _ratio = entry.key),
+                    ),
+                ],
+              );
+            }),
         },
       ),
       actions: [
@@ -3790,6 +4251,100 @@ class _CaptionStartupWizardState extends State<_CaptionStartupWizard> {
             onPressed: _next,
             child: Text(_step == 2 ? 'Apply settings' : 'Next'))
       ],
+    );
+  }
+}
+
+class _VideoRatioCard extends StatelessWidget {
+  const _VideoRatioCard({
+    required this.ratio,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String ratio;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final accent = theme.colorScheme.primary;
+    final icon = switch (ratio) {
+      '9:16' => Icons.smartphone_rounded,
+      '1:1' => Icons.crop_square_rounded,
+      '4:5' => Icons.crop_portrait_rounded,
+      '16:9' => Icons.crop_16_9_rounded,
+      _ => Icons.video_file_outlined,
+    };
+    final title = switch (ratio) {
+      '9:16' => '9:16',
+      '1:1' => '1:1',
+      '4:5' => '4:5',
+      '16:9' => '16:9',
+      _ => 'Original',
+    };
+    final subtitle = switch (ratio) {
+      '9:16' => 'Reels · TikTok',
+      '1:1' => 'Square',
+      '4:5' => 'Portrait',
+      '16:9' => 'YouTube',
+      _ => 'Video size',
+    };
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? accent.withValues(alpha: 0.07) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? accent : const Color(0xFFE3E4ED),
+              width: selected ? 1.6 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(icon,
+                  color: selected ? accent : const Color(0xFF73758B), size: 25),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF252433),
+                        )),
+                    Text(subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: const Color(0xFF73758B),
+                          fontSize: 10,
+                        )),
+                  ],
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: 4),
+                Icon(Icons.check_circle_rounded, color: accent, size: 17),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

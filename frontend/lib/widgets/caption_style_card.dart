@@ -356,21 +356,16 @@ class CaptionTemplatePicker extends StatefulWidget {
 
 class _CaptionTemplatePickerState extends State<CaptionTemplatePicker> {
   String _query = '';
-  String _motionFilter = 'All';
+  String _categoryFilter = 'all';
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final query = _query.trim().toLowerCase();
     final presets = widget.presets.where((preset) {
-      final matchesQuery = query.isEmpty ||
-          preset.label.toLowerCase().contains(query) ||
-          preset.description.toLowerCase().contains(query);
-      final matchesMotion = _motionFilter == 'All' ||
-          (_motionFilter == 'Motion'
-              ? preset.motion != 'none'
-              : preset.motion == 'none');
-      return matchesQuery && matchesMotion;
+      final matchesQuery = captionPresetMatchesQuery(preset, _query);
+      final matchesCategory =
+          _categoryFilter == 'all' || preset.category == _categoryFilter;
+      return matchesQuery && matchesCategory;
     }).toList();
 
     return Column(
@@ -397,31 +392,24 @@ class _CaptionTemplatePickerState extends State<CaptionTemplatePicker> {
           ),
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 7,
-          children: [
-            for (final filter in ['All', 'Motion', 'Static'])
-              ChoiceChip(
-                label: Text(filter),
-                selected: _motionFilter == filter,
-                showCheckmark: false,
-                visualDensity: VisualDensity.compact,
-                labelStyle: theme.textTheme.labelMedium?.copyWith(
-                  color: _motionFilter == filter
-                      ? theme.colorScheme.primary
-                      : _editorMuted,
-                  fontWeight: FontWeight.w600,
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final category in kCaptionTemplateCategories.entries)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(category.value),
+                    selected: _categoryFilter == category.key,
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) =>
+                        setState(() => _categoryFilter = category.key),
+                  ),
                 ),
-                backgroundColor: Colors.white,
-                selectedColor: theme.colorScheme.primary.withValues(alpha: .08),
-                side: BorderSide(
-                  color: _motionFilter == filter
-                      ? theme.colorScheme.primary.withValues(alpha: .55)
-                      : const Color(0xFFE3E4ED),
-                ),
-                onSelected: (_) => setState(() => _motionFilter = filter),
-              ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 8),
         Text(

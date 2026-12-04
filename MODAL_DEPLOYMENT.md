@@ -1,8 +1,8 @@
 # Deploy the backend on Modal and the frontend on Cloudflare Pages
 
 Modal hosts FastAPI, transcription workers, video export workers, and scheduled
-cleanup. Cloudflare Pages hosts the HTML/CSS/JavaScript public and account pages,
-plus the Flutter editing workspace. Keep the existing PostgreSQL database and
+cleanup. Cloudflare Pages hosts the Flutter web app, including its public and
+account pages. Keep the existing PostgreSQL database and
 Gemini API; private video files and resumable upload chunks live in a Modal
 Volume. Local Docker Compose runs
 FastAPI, Celery workers, Redis, and Celery Beat together for a repeatable local
@@ -23,10 +23,10 @@ Set the Pages project root to `/` and use these build settings:
 | Build output directory | `frontend/build/web` |
 | Pages runtime variable | `BACKEND_ORIGIN=https://touseef12345bhatti--video-caption-app-web-ap-south.ap-south.modal.run` |
 
-The Pages build creates the HTML/CSS/JavaScript public and account pages and
-builds the Flutter editing workspace under `/workspace/`. The Pages Worker
-proxies `/api/*` to `BACKEND_ORIGIN`, keeping browser API requests same-origin
-so the HttpOnly session cookie works. Set `BACKEND_ORIGIN` as a Pages Worker
+The Pages build compiles the complete Flutter app at the site root. The Pages
+Worker proxies `/api/*` to `BACKEND_ORIGIN`, keeping API requests same-origin
+with the Flutter app. The Dart client sends its stored bearer token with
+authenticated requests. Set `BACKEND_ORIGIN` as a Pages Worker
 runtime variable under Settings > Variables and Secrets, then deploy. Keep the Pages origin in Modal's
 `CORS_ALLOWED_ORIGINS`/`FRONTEND_URL` configuration.
 
@@ -45,9 +45,9 @@ Finish Modal's browser login before running the deployment script. GPU use
 requires a valid payment method in Modal. The script uploads `backend/.env`
 to the private `caption-app-config` Modal Secret, runs existing Alembic
 migrations once, and deploys `modal_app.py`. It prints the public web URL.
-The Modal endpoint serves `/api/*`; Cloudflare Pages serves the public pages
-and Flutter workspace. For a different frontend domain, set `FRONTEND_URL` in
-the Modal secret and redeploy. Build native mobile apps with
+The Modal endpoint serves `/api/*`; Cloudflare Pages serves the Flutter app. For
+a different frontend domain, set `FRONTEND_URL` in the Modal secret and redeploy.
+Build native mobile apps with
 `--dart-define=API_BASE_URL=<the Modal web URL>`.
 
 Ensure `backend/.env` contains reachable production values for `DATABASE_URL`,
