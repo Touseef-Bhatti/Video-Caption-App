@@ -19,7 +19,8 @@ export default {
     // extensionless routes, while keeping missing files as real 404s.
     const assetUrl = new URL(request.url);
     const lastSegment = url.pathname.split('/').pop() || '';
-    if (!lastSegment.includes('.')) assetUrl.pathname = '/index.html';
+    // Pages serves index.html at / and redirects explicit /index.html requests.
+    if (!lastSegment.includes('.')) assetUrl.pathname = '/';
     return env.ASSETS.fetch(new Request(assetUrl, request));
   },
 };
